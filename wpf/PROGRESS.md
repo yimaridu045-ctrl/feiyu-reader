@@ -1,0 +1,116 @@
+# 肥鱼阅读器 · WPF 重写进度
+
+> 最后更新：2026-11-29 01:00
+> 分支/目录：`default-workspace\feiyu-reader-wpf`（新项目，尚未进 git）
+> 旧版：`feiyu-reader-release`（.NET Framework 4.8 + WinForms，v2.1.0，仍在 GitHub）
+
+---
+
+## 一、为什么要换框架
+
+| 维度 | 旧（WinForms / .NET Framework 4.8） | 新（WPF / .NET 8） |
+|---|---|---|
+| 高 DPI | 未感知，125% 下位图放大，字发虚 | **DPI 感知 + 矢量渲染**，同一字号任意缩放下清晰 |
+| 字体 | `RichTextBox` 字体更换要重建控件，行高难控 | `FlowDocument` 原生排版，`LineHeight` / 段间距可精确控制 |
+| 滚动 | `RichTextBox` 行级滚动，做像素平滑要靠 `EM_SETSCROLLPOS`（边界不稳，已放弃） | `ScrollViewer` **天然像素滚动** + 惯性，还有 `IsDeferredScrollingEnabled` 开关 |
+| 主题 | 自绘按钮 + 手动重绘各处 | `DynamicResource` 换画刷，整窗即时生效，零重绘代码 |
+| 后续 | 只能 Windows | 同一套逻辑可迁 Avalonia 跨平台 |
+
+## 二、当前状态
+
+### 已完成（代码已写好）
+- [x] 项目骨架：`FeiyuReader.csproj`（net8.0-windows / UseWPF / 单文件发布参数）
+- [x] `App.xaml` + `App.xaml.cs`：浅色/深色两套画刷 + `ApplyTheme()` 动态切换
+- [x] `MainWindow.xaml`：DSH 风格布局（顶栏 / 左侧目录卡 / 正文卡 / 页脚），圆角按钮样式
+- [x] `MainWindow.xaml.cs`：
+  - 打开文件（按钮 / 拖放 / 命令行参数 `FeiyuReader.exe "x.txt"`）
+  - `TextExtract.FromFile` 复用旧解码逻辑（编码识别、docx/epub/html/rtf）
+  - `FlowDocument` 渲染：一行一段、章节标题加粗、`LineHeight = 字号 × 1.9`
+  - 章节目录 `Regex` 识别 + 点击 `Paragraph.BringIntoView()` 跳转
+  - 最近阅读列表（复用 `Core\History.cs`）
+  - 字体族下拉（枚举系统字体）+ `A-`/`A+` 字号
+  - 阅读进度：`ScrollableHeight` 比例 × 100000 存取
+- [x] `Core\TextExtract.cs`、`Core\History.cs`：从旧版复制，命名空间改 `FeiyuReader.Core`
+
+### 待完成（按优先级）
+1. **编译通过**（首要）：等 .NET 8 SDK 装好后 `dotnet build`，修编译错误
+   - 已知风险点：`Reader.ApplyTemplate()` 后 `ScrollViewer` 不一定存在 → 需在 `Loaded` 里用 `Dispatcher.BeginInvoke` 再找一次
+   - `FlowDocument.LineHeight` 单位是设备无关像素，需与实际字号匹配
+2. **图片查看**：WPF `Image` + `ScaleTransform`/`TranslateTransform`，滚轮以光标为中心缩放
+3. **联网搜索**：`Core\WebSearch.cs` 可直接复用（纯 `HttpWebRequest`，无 WinForms 依赖），UI 用 `ListBox` + 搜索框
+4. **编码手动切换**：顶栏 `ComboBox`（自动 / UTF-8 / GBK / Big5 / UTF-16）
+5. **快捷键**：`Ctrl+O` `Ctrl+F` `Ctrl+T` `T` `C` `Esc` `+/-`
+6. **字体持久化**：`config.ini`（沿用旧格式，`fontFamily` / `fontSize` / `theme` / `width` / `height`）
+7. **大文件性能**：当前"一行一段"对 10MB 以上文本会卡（段落对象太多）→ 改成按章节分页或 `VirtualizingStackPanel` 虚拟化
+8. **发布**：`dotnet publish -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true`
+9. **替换旧仓库**：新项目进 git（分支 `rewrite/wpf`），CI 出 zip，README 双版本说明
+
+## 三、目录结构
+
+```
+feiyu-reader-wpf/
+├── FeiyuReader.csproj        # net8.0-windows, UseWPF, 单文件发布
+├── App.xaml / App.xaml.cs    # 主题画刷 + ApplyTheme
+├── MainWindow.xaml           # 界面布局与样式
+├── MainWindow.xaml.cs        # 打开/渲染/目录/字体/进度
+├── Core/
+│   ├── TextExtract.cs        # 多格式取文本 + 编码识别（复用旧版）
+│   └── History.cs            # 最近阅读存储（复用旧版）
+└── assets/icon.ico
+```
+
+## 四、构建与运行
+
+```powershell
+# 需要 .NET 8 SDK（本机原本只有运行时，正在用 dotnet-install.ps1 安装到
+# %LOCALAPPDATA%\Microsoft\dotnet）
+$env:PATH = "$env:LOCALAPPDATA\Microsoft\dotnet;$env:PATH"
+cd feiyu-reader-wpf
+dotnet build -c Release
+dotnet publish -c Release -r win-x64 --self-contained false
+# 产物：bin\Release\net8.0-windows\win-x64\publish\FeiyuReader.exe
+```
+
+运行自测：`FeiyuReader.exe <某个 txt>`，检查目录/字体/主题/进度。
+
+## 五、踩坑记录（WPF 特有）
+
+- `FlowDocumentScrollViewer` 内部的 `ScrollViewer` 在模板应用后才存在；`Loaded` 里找不到就
+  `Dispatcher.BeginInvoke(..., DispatcherPriority.Loaded)` 再找。
+- WPF 没有内置字体对话框；要么用 `System.Windows.Forms.FontDialog`（需 `UseWindowsForms`），
+  要么自建（当前方案：字体族 `ComboBox` + `A-/A+` 字号）。
+- `FlowDocument` 每行一个 `Paragraph` 在长文本下内存/布局开销大，是后续性能改造重点。
+- 单文件发布必须指定 `RuntimeIdentifier`，否则 `PublishSingleFile` 报错。
+- 旧版图标 `assets/icon.ico`（多尺寸）可直接用作 `ApplicationIcon`。
+
+## 六、结论与建议
+
+- 框架升级方向是对的：**DPI 清晰度、字体控制、滚动平滑**这三个旧版最难的地方，WPF 基本是免费的。
+- 但完整重写（含搜索/图片/多格式/历史）工作量约等于旧版 3k 行的 70%，建议分两批：
+  1. 先把"能读、能记住进度、主题字体正常"做扎实并发布一个 `3.0.0-preview`；
+  2. 再把搜索与图片迁移过去，最后替换主线。
+- 旧版 v2.1.0 保持可用，不动。
+
+---
+
+## 七、验证结果（2026-11-29 01:15 更新）
+
+- .NET 8 SDK：通过 `winget install --source winget Microsoft.DotNet.SDK.8` 装上（8.0.428），
+  `dotnet-install.ps1` 方式下载卡住 0 字节，已放弃。
+- 编译：`dotnet build -c Release` **成功**（0 错误，2 个无害警告）。
+- 运行：`FeiyuReader.exe <txt>` 正常显示目录（3 章）、正文、页脚状态与进度。
+  截图：`screenshot-wpf2.png`（物理 1475×975，125% 缩放下文字为矢量渲染，明显比 WinForms 版清晰）。
+- 发布：`dotnet publish -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true`
+  → **534 KB** 单文件 exe（框架依赖，需 .NET 8 Desktop Runtime）。
+  注意：`EnableCompressionInSingleFile` 仅对 self-contained 有效，已从 csproj 移除。
+- 已改代码：`Core\TextExtract.cs` 的 RTF 分支由 WinForms `RichTextBox` 改为 WPF
+  `TextRange.Load(fs, DataFormats.Rtf)`，核心逻辑零依赖 WinForms。
+
+## 八、下一步（按此顺序接着做）
+
+1. 图片查看（`Image` + `ScaleTransform`/`TranslateTransform`，滚轮以光标为中心缩放）
+2. 联网搜索（复用 `Core\WebSearch.cs`，UI 加搜索框 + 结果 `ListBox`）
+3. 编码下拉（自动 / UTF-8 / GBK / Big5 / UTF-16）→ `TextExtract.FromFile(path, forced)`
+4. 快捷键与配置持久化（`config.ini`，键名沿用旧版：`fontSize`/`fontFamily`/`theme`/`width`/`height`）
+5. 大文件性能：一行一段改为按章分段或虚拟化
+6. 发布到 GitHub：分支 `rewrite/wpf` → 预览 release `3.0.0-preview`

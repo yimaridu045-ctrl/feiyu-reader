@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>FeiyuReader</AssemblyName>
+    <RootNamespace>FeiyuReader</RootNamespace>
+    <ApplicationIcon>assets\icon.ico</ApplicationIcon>
+    <Version>3.0.0</Version>
+    <Authors>yimaridu045-ctrl</Authors>
+    <Company>yimaridu045-ctrl</Company>
+    <Product>肥鱼阅读器</Product>
+    <!-- 便携发布：单文件、不装运行时（目标机需 .NET 8 Desktop Runtime） -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+</Project>
+

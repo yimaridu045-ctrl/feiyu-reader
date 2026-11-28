@@ -1,0 +1,93 @@
+<Window x:Class="FeiyuReader.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="肥鱼阅读器" Height="780" Width="1180"
+        MinHeight="480" MinWidth="760"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Microsoft YaHei UI"
+        AllowDrop="True" Drop="OnDrop">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================= 顶栏 ================= -->
+        <Grid Grid.Row="0" Margin="24,18,24,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="肥鱼阅读器" FontSize="22" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock x:Name="SubTitle" Text="WPF 重写版 · 本地文本阅读"
+                           FontSize="12" Margin="0,4,0,0"
+                           Foreground="{DynamicResource SubBrush}"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="OpenBtn" Content="打开文件" Style="{StaticResource PrimaryButton}"
+                        Margin="0,0,8,0" Click="OnOpenClick"/>
+                <ComboBox x:Name="FontBox" Width="150" Height="32" Margin="0,0,8,0"
+                          VerticalContentAlignment="Center"
+                          ToolTip="正文字体" SelectionChanged="OnFontChanged"/>
+                <Button Content="A-" Style="{StaticResource FlatButton}" Width="44" Margin="0,0,6,0"
+                        Click="OnFontMinus"/>
+                <Button Content="A+" Style="{StaticResource FlatButton}" Width="44" Margin="0,0,6,0"
+                        Click="OnFontPlus"/>
+                <Button x:Name="ThemeBtn" Content="深色" Style="{StaticResource FlatButton}"
+                        Width="60" Click="OnThemeClick"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ================= 主体 ================= -->
+        <Grid Grid.Row="1" Margin="24,0,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧目录 -->
+            <Border Grid.Column="0" Background="{DynamicResource CardBrush}"
+                    CornerRadius="12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    Margin="0,0,14,14" Padding="10">
+                <DockPanel>
+                    <TextBlock x:Name="TocHead" DockPanel.Dock="Top" Text="目录"
+                               FontSize="13" FontWeight="SemiBold" Margin="6,4,0,8"
+                               Foreground="{DynamicResource TextBrush}"/>
+                    <ListBox x:Name="TocList" BorderThickness="0" Background="Transparent"
+                             ItemContainerStyle="{StaticResource TocItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="OnTocSelected"/>
+                </DockPanel>
+            </Border>
+
+            <!-- 正文 -->
+            <Border Grid.Column="1" Background="{DynamicResource CardBrush}"
+                    CornerRadius="12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    Margin="0,0,0,14" Padding="28,18">
+                <FlowDocumentScrollViewer x:Name="Reader"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          IsToolBarVisible="False"
+                                          Background="Transparent"/>
+            </Border>
+        </Grid>
+
+        <!-- ================= 页脚 ================= -->
+        <Grid Grid.Row="2" Margin="26,0,26,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="StatusText" Grid.Column="0" FontSize="12"
+                       Foreground="{DynamicResource SubBrush}"/>
+            <TextBlock x:Name="ProgressText" Grid.Column="1" FontSize="12"
+                       Foreground="{DynamicResource SubBrush}"/>
+        </Grid>
+    </Grid>
+</Window>
