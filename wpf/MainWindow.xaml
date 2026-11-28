@@ -130,7 +130,10 @@
                              VirtualizingPanel.ScrollUnit="Pixel"
                              ItemContainerStyle="{StaticResource TextLineItem}"
                              PreviewKeyDown="OnLineListKeyDown"
-                             PreviewMouseRightButtonUp="OnLineListRightClick">
+                             PreviewMouseRightButtonUp="OnLineListRightClick"
+                             PreviewMouseLeftButtonDown="OnTextMouseDown"
+                             PreviewMouseMove="OnTextMouseMove"
+                             PreviewMouseLeftButtonUp="OnTextMouseUp">
 
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -138,17 +141,26 @@
                                 <TextBox Text="{Binding Text, Mode=OneWay}"
                                          IsReadOnly="True" IsReadOnlyCaretVisible="False"
                                          TextWrapping="Wrap" BorderThickness="0"
-                                         Background="Transparent" Padding="0" Margin="0,0,0,12"
+                                         Padding="0" Margin="0,0,0,12"
                                          VerticalContentAlignment="Top"
                                          ContextMenuService.IsEnabled="False"
                                          Cursor="IBeam"
                                          Foreground="{DynamicResource TextBrush}">
                                     <TextBox.Style>
                                         <Style TargetType="TextBox">
+                                            <Setter Property="Background" Value="Transparent"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsChapter}" Value="True">
                                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                                     <Setter Property="Margin" Value="0,14,0,14"/>
+                                                </DataTrigger>
+                                                <!-- 查找命中行：整行淡黄底 -->
+                                                <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource MatchBrush}"/>
+                                                </DataTrigger>
+                                                <!-- 跨行选中：整行淡蓝底 -->
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource SelectBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -170,6 +182,16 @@
                             </TransformGroup>
                         </Image.RenderTransform>
                     </Image>
+
+                    <!-- 图片翻页按钮 -->
+                    <StackPanel x:Name="ImageNavPanel" Orientation="Horizontal"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,8,8" Visibility="Collapsed">
+                        <Button Content="‹ 上一张" Style="{StaticResource FlatButton}" Height="30"
+                                Padding="10,0" FontSize="12" Click="OnPrevImage"/>
+                        <Button Content="下一张 ›" Style="{StaticResource FlatButton}" Height="30"
+                                Padding="10,0" FontSize="12" Margin="6,0,0,0" Click="OnNextImage"/>
+                    </StackPanel>
 
                     <!-- 加载提示 -->
                     <Border x:Name="LoadingPanel" Visibility="Collapsed"
@@ -195,6 +217,9 @@
         </Grid>
     </Grid>
 </Window>
+
+
+
 
 
 

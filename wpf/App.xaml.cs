@@ -17,6 +17,8 @@ namespace FeiyuReader
             { "AccentBrush", Color.FromRgb(0x4D, 0x6B, 0xFE) },
             { "LineBrush",   Color.FromRgb(0xE5, 0xE7, 0xEB) },
             { "HoverBrush",  Color.FromRgb(0xEE, 0xF1, 0xF7) },
+            { "MatchBrush",  Color.FromRgb(0xFF, 0xF3, 0xB0) },
+            { "SelectBrush", Color.FromRgb(0xCF, 0xE0, 0xFF) },
         };
 
         public static readonly Dictionary<string, Color> Dark = new Dictionary<string, Color>
@@ -28,6 +30,8 @@ namespace FeiyuReader
             { "AccentBrush", Color.FromRgb(0x6B, 0x86, 0xFF) },
             { "LineBrush",   Color.FromRgb(0x2E, 0x34, 0x40) },
             { "HoverBrush",  Color.FromRgb(0x26, 0x2B, 0x35) },
+            { "MatchBrush",  Color.FromRgb(0x4A, 0x3F, 0x00) },
+            { "SelectBrush", Color.FromRgb(0x2A, 0x40, 0x66) },
         };
 
         static App()
@@ -44,4 +48,6 @@ namespace FeiyuReader
         }
     }
 }
+
+
 

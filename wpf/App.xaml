@@ -12,6 +12,8 @@
         <SolidColorBrush x:Key="AccentBrush" Color="#4D6BFE"/>
         <SolidColorBrush x:Key="LineBrush"   Color="#E5E7EB"/>
         <SolidColorBrush x:Key="HoverBrush"  Color="#EEF1F7"/>
+        <SolidColorBrush x:Key="MatchBrush"  Color="#FFF3B0"/>
+        <SolidColorBrush x:Key="SelectBrush" Color="#CFE0FF"/>
 
         <!-- 通用按钮：圆角、无边框、悬停变色 -->
         <Style x:Key="FlatButton" TargetType="Button">
@@ -103,4 +105,6 @@
 
     </Application.Resources>
 </Application>
+
+
 

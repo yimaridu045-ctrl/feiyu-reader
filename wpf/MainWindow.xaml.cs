@@ -18,10 +18,39 @@ using Microsoft.Win32;
 namespace FeiyuReader
 {
     /// <summary>正文一行。列表虚拟化后只创建可见行的容器，几百万行也不会卡。</summary>
-    public sealed class LineItem
+    public sealed class LineItem : System.ComponentModel.INotifyPropertyChanged
     {
         public string Text { get; set; }
         public bool IsChapter { get; set; }
+        public int Index { get; set; }
+
+        private bool _isSelected;
+        public bool IsSelected
+        {
+            get { return _isSelected; }
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                var h = PropertyChanged;
+                if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("IsSelected"));
+            }
+        }
+
+        private bool _isMatch;
+        public bool IsMatch
+        {
+            get { return _isMatch; }
+            set
+            {
+                if (_isMatch == value) return;
+                _isMatch = value;
+                var h = PropertyChanged;
+                if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("IsMatch"));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
     }
 
     public partial class MainWindow : Window
@@ -180,6 +209,7 @@ namespace FeiyuReader
 
                 LineList.Visibility = Visibility.Visible;
                 ImageView.Visibility = Visibility.Collapsed;
+                ImageNavPanel.Visibility = Visibility.Collapsed;
                 Title = Path.GetFileName(path) + " - 肥鱼阅读器";
 
                 long pos = HistoryPosition(path);
@@ -249,6 +279,7 @@ namespace FeiyuReader
                 ImageView.Source = bmp;
                 LineList.Visibility = Visibility.Collapsed;
                 ImageView.Visibility = Visibility.Visible;
+                ImageNavPanel.Visibility = Visibility.Visible;
                 FitImage();
                 Title = Path.GetFileName(path) + " - 肥鱼阅读器";
 
@@ -290,10 +321,156 @@ namespace FeiyuReader
         }
         /* ================= 目录 / 历史 ================= */
 
+        /* ================= 跨行选择 ================= */
+
+        private static T FindAncestor<T>(DependencyObject node) where T : DependencyObject
+        {
+            while (node != null)
+            {
+                var t = node as T;
+                if (t != null) return t;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return null;
+        }
+
+        private bool TryHitText(Point p, out int lineIdx, out int chIdx)
+        {
+            lineIdx = -1; chIdx = 0;
+            var hit = LineList.InputHitTest(p) as DependencyObject;
+            if (hit == null) return false;
+            var tb = FindAncestor<TextBox>(hit);
+            if (tb == null) return false;
+            var container = FindAncestor<ListBoxItem>(tb);
+            if (container == null) return false;
+            int idx = LineList.ItemContainerGenerator.IndexFromContainer(container);
+            if (idx < 0 || idx >= _lines.Count) return false;
+
+            int ch;
+            try
+            {
+                var local = tb.PointFromScreen(LineList.PointToScreen(p));
+                ch = tb.GetCharacterIndexFromPoint(local, true);
+            }
+            catch { ch = 0; }
+            if (ch < 0) ch = 0;
+
+            lineIdx = idx;
+            chIdx = ch;
+            return true;
+        }
+
+        private TextBox GetLineTextBox(int lineIdx)
+        {
+            if (lineIdx < 0 || lineIdx >= _lines.Count) return null;
+            var container = LineList.ItemContainerGenerator.ContainerFromIndex(lineIdx) as DependencyObject;
+            if (container == null) return null;
+            return FindChild<TextBox>(container);
+        }
+
+        private void ClearLineSelections()
+        {
+            foreach (var tb in FindAll<TextBox>(LineList)) tb.Select(0, 0);
+            foreach (var it in _lines) it.IsSelected = false;
+        }
+
+        private void OnTextMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_imageMode) return;
+            if (e.ClickCount >= 2) { _selAnchorLine = -1; return; }   // 双击交给默认选词
+
+            int line, ch;
+            if (!TryHitText(e.GetPosition(LineList), out line, out ch)) return;
+
+            _selAnchorLine = line; _selAnchorCh = ch;
+            _selEndLine = line; _selEndCh = ch;
+            _dragging = true;
+            ClearLineSelections();
+            try { LineList.CaptureMouse(); } catch { }
+        }
+
+        private void OnTextMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_dragging || _imageMode) return;
+            int line, ch;
+            if (!TryHitText(e.GetPosition(LineList), out line, out ch)) return;
+            if (line == _selEndLine && ch == _selEndCh) return;
+            _selEndLine = line; _selEndCh = ch;
+            ApplyRangeSelection();
+        }
+
+        private void OnTextMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_dragging) return;
+            _dragging = false;
+            try { LineList.ReleaseMouseCapture(); } catch { }
+
+            int a = Math.Min(_selAnchorLine, _selEndLine);
+            int b = Math.Max(_selAnchorLine, _selEndLine);
+            if (a >= 0 && b > a) SetStatus("已选中 " + (b - a + 1) + " 行，Ctrl+C 或右键「复制」");
+        }
+
+        /// <summary>把 anchor→当前位置的每一行在各自 TextBox 里选中（跨行高亮）。</summary>
+        private void ApplyRangeSelection()
+        {
+            int startLine = Math.Min(_selAnchorLine, _selEndLine);
+            int endLine = Math.Max(_selAnchorLine, _selEndLine);
+
+            // 行级底色（失焦后 TextBox 选中态不可见，所以额外标一下）
+            foreach (var it in _lines) it.IsSelected = false;
+            for (int i = startLine; i <= endLine && i < _lines.Count; i++) _lines[i].IsSelected = true;
+            bool forward = _selEndLine >= _selAnchorLine;
+            int startCh = forward ? _selAnchorCh : _selEndCh;
+            int endCh = forward ? _selEndCh : _selAnchorCh;
+
+            for (int i = startLine; i <= endLine && i < _lines.Count; i++)
+            {
+                var tb = GetLineTextBox(i);
+                if (tb == null) continue;
+                string t = tb.Text ?? "";
+                int s = (i == startLine) ? Math.Min(startCh, t.Length) : 0;
+                int e2 = (i == endLine) ? Math.Min(endCh, t.Length) : t.Length;
+                if (e2 < s) e2 = s;
+                tb.Select(s, e2 - s);
+            }
+        }
+
+        /// <summary>跨行选中时拼出整段文字（单行走 TextBox 自身的选择）。</summary>
+        private string GetRangeText()
+        {
+            if (_selAnchorLine < 0 || _selEndLine < 0) return "";
+            int a = Math.Min(_selAnchorLine, _selEndLine);
+            int b = Math.Max(_selAnchorLine, _selEndLine);
+            if (a == b) return "";
+
+            var sb = new System.Text.StringBuilder();
+            for (int i = a; i <= b && i < _lines.Count; i++)
+                sb.AppendLine((_lines[i].Text ?? "").TrimEnd());
+            return sb.ToString();
+        }
+
+        /* ================= 图片翻页 ================= */
+
+        private void OnPrevImage(object sender, RoutedEventArgs e) { StepImage(-1); }
+        private void OnNextImage(object sender, RoutedEventArgs e) { StepImage(1); }
+
+        private void StepImage(int delta)
+        {
+            if (!_imageMode || _imageFiles.Length == 0) return;
+            int n = _imageIndex + delta;
+            if (n < 0) n = _imageFiles.Length - 1;
+            if (n >= _imageFiles.Length) n = 0;
+            Open(_imageFiles[n]);
+        }
         /* ================= 正文查找 ================= */
 
         private FindDialog _findDialog;
         private int _lastFindLine = -1;
+
+        private int _selAnchorLine = -1, _selAnchorCh;
+        private int _selEndLine = -1, _selEndCh;
+        private bool _dragging;
+        private string _lastFindQuery = "";
 
         private void OnFindClick(object sender, RoutedEventArgs e) { OpenFind(); }
 
@@ -326,12 +503,24 @@ namespace FeiyuReader
                 if (at < 0) continue;
 
                 _lastFindLine = idx;
+                if (_lastFindQuery != query) { _lastFindQuery = query; MarkMatches(query); }
                 SelectInLine(item, at, query.Length);
                 return true;
             }
             return false;
         }
 
+        /// <summary>把所有包含关键词的行标出来（整行淡黄底）。</summary>
+        private void MarkMatches(string q)
+        {
+            foreach (var it in _lines) it.IsMatch = false;
+            if (string.IsNullOrEmpty(q)) return;
+            foreach (var it in _lines)
+            {
+                if (it.Text != null && it.Text.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                    it.IsMatch = true;
+            }
+        }
         /// <summary>滚动到该行，并在其 TextBox 里选中命中的字符。</summary>
         private void SelectInLine(LineItem item, int start, int length)
         {
@@ -546,6 +735,13 @@ namespace FeiyuReader
 
         private void OnCopySelected(object sender, RoutedEventArgs e)
         {
+            string range = GetRangeText();
+            if (!string.IsNullOrEmpty(range))
+            {
+                try { Clipboard.SetText(range); SetStatus("已复制 " + range.Split('\n').Length + " 行"); } catch { }
+                return;
+            }
+
             string text = GetSelectedText(false);
             if (string.IsNullOrEmpty(text)) return;
             try { Clipboard.SetText(text); SetStatus("已复制 " + text.Length + " 个字符"); } catch { }
@@ -565,6 +761,17 @@ namespace FeiyuReader
                     {
                         _textScroll.ScrollToVerticalOffset(_textScroll.VerticalOffset + page);
                         e.Handled = true;
+                    }
+                    break;
+                case Key.C:
+                    if (Keyboard.Modifiers == ModifierKeys.Control)
+                    {
+                        string r = GetRangeText();
+                        if (!string.IsNullOrEmpty(r))
+                        {
+                            try { Clipboard.SetText(r); SetStatus("已复制 " + r.Split('\n').Length + " 行"); } catch { }
+                            e.Handled = true;
+                        }
                     }
                     break;
                 case Key.Home:
@@ -940,6 +1147,10 @@ namespace FeiyuReader
         }
     }
 }
+
+
+
+
 
 
 

@@ -1,4 +1,28 @@
-# 肥鱼阅读器（Feiyu Reader）
+﻿# 肥鱼阅读器（Feiyu Reader）
+---
+
+## ⚠️ 版本说明（2026-11-29）
+
+**3.0 起主线切到 .NET 8 + WPF 版**，源码在 [`wpf/`](wpf/)，发布包见 Releases 的 `3.0.x`。
+旧版 2.1.0（.NET Framework 4.8 + WinForms）仍可下载，源码在上面的根目录（`src/`、`build.ps1`）。
+
+| | 2.x（WinForms） | 3.x（WPF，当前主线） |
+|---|---|---|
+| 运行时 | .NET Framework 4.8（系统自带） | .NET 8 Desktop（或下载自包含版） |
+| 高 DPI | 位图放大，略糊 | 矢量渲染，清晰 |
+| 大文件 | RichTextBox，够用 | 虚拟化列表，5.7MB/8 万行 **74ms** 载入 |
+| 滚动 | 原生行级 | 像素级 + 惯性 |
+| 字体 | 有 | 有（字体族 + 字号 + 粗斜体） |
+| 正文选择 | 跨段落 | 跨行（整块高亮）+ 右键搜索/复制 |
+| 查找 | 无 | `Ctrl+F` 查找框，命中整行标黄并选中 |
+| 图片 | 有 | 有（webp/tiff，缩放平移，**上一张/下一张**按钮） |
+| 搜索 | 百度百科 | 百度百科（同） |
+
+3.x 的界面与细节见 [`wpf/PROGRESS.md`](wpf/PROGRESS.md)。
+
+---
+
+# 2.x（WinForms 版）说明
 
 > **作者 / 维护者：yimaridu045-ctrl** · GitHub：<https://github.com/yimaridu045-ctrl>
 > **完整使用说明书：[docs/使用说明.md](docs/使用说明.md)**（安装、界面、格式、快捷键、搜索、配置、FAQ 全在里面）
@@ -99,6 +123,7 @@ smoothScroll=0                  ; 1 = 启用像素平滑滚动（有已知边界
 [MIT](LICENSE) © 2026 yimaridu045-ctrl
 
 图标为 AI 生成的原创角色形象（`assets/icon.ico`），不涉及第三方版权。
+
 
 
 
