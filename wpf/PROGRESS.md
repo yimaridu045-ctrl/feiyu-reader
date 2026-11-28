@@ -167,3 +167,21 @@ WPF 的 `FlowDocument` 不做虚拟化，全部测量排版 → 主线程直接�
 ### 附带变化
 - `FlowDocumentScrollViewer` 移除，`PageWidth/FitDocumentWidth` 相关逻辑删除
 - 行间距改为 `TextBlock.Margin`（模板里统一 12px，章节行上下 14px）
+
+## 十一、正文选中与右键搜索（2026-11-29 03:00）
+
+**问题**：WPF 版正文用 `TextBlock` 渲染，天生不可选中，所以旧版的"选中关键词右键联网搜索"没了。
+
+**改法**：
+- 每行换成**只读透明 `TextBox`**（`IsReadOnly=True`、`BorderThickness=0`、`Background=Transparent`）：
+  可选中、可 `Ctrl+C`、双击选词，外观与纯文本一致；虚拟化下只实例化可见行，性能不受影响。
+- 右键菜单在**代码里创建**（`ContextMenu` + `PlacementMode.MousePoint`），
+  因为在行内设 `ContextMenuService.IsEnabled=False` 会连父级菜单链一起关掉（踩过）。
+- 菜单三项：用所选内容联网搜索 / 在浏览器里搜索所选内容 / 复制；
+  没选中文字时回退为"焦点所在行的整行文字"。
+- 正文 `TextBox` 会吞掉 PageUp/PageDown，统一在 `LineList.PreviewKeyDown` 里交给滚动条处理。
+
+**实测**：双击选中「水」→ 右键 → 用所选内容联网搜索 → 搜索框自动填入「水」，
+左侧返回「结果 2 条 · 百度百科」（水 / 水（汉语文字））。
+
+截图：`shot-ctxmenu3.png`（菜单）、`shot-ctxsearch.png`（搜索结果）。

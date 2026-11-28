@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using FeiyuReader.Core;
 using Microsoft.Win32;
@@ -327,6 +328,121 @@ namespace FeiyuReader
                 Process.Start(new ProcessStartInfo(_search.Hits[idx].Url) { UseShellExecute = true })?.Dispose();
         }
 
+        /* ================= 正文选中 / 右键菜单 ================= */
+
+        /// <summary>取当前选中的文字；没选中则取焦点所在行的整行文字。</summary>
+        private string GetSelectedText(bool wholeLineIfEmpty)
+        {
+            var tb = Keyboard.FocusedElement as TextBox;
+            if (tb != null)
+            {
+                if (!string.IsNullOrEmpty(tb.SelectedText))
+                    return tb.SelectedText.Replace("\r", " ").Replace("\n", " ").Trim();
+                if (wholeLineIfEmpty && !string.IsNullOrEmpty(tb.Text))
+                    return tb.Text.Replace("\r", " ").Replace("\n", " ").Trim();
+            }
+
+            // 兜底：从界面可视元素里找带选中的 TextBox
+            foreach (var tb2 in FindAll<TextBox>(LineList))
+            {
+                if (!string.IsNullOrEmpty(tb2.SelectedText))
+                    return tb2.SelectedText.Replace("\r", " ").Replace("\n", " ").Trim();
+            }
+            return "";
+        }
+
+        private static IEnumerable<T> FindAll<T>(DependencyObject parent) where T : DependencyObject
+        {
+            if (parent == null) yield break;
+            int n = VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < n; i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T t) yield return t;
+                foreach (var deep in FindAll<T>(child)) yield return deep;
+            }
+        }
+
+        private ContextMenu _textMenu;
+
+        /// <summary>正文右键菜单（代码创建，避免 TextBox 自带的菜单把它吃掉）。</summary>
+        private ContextMenu TextMenu
+        {
+            get
+            {
+                if (_textMenu == null)
+                {
+                    _textMenu = new ContextMenu();
+                    var miSearch = new MenuItem { Header = "用所选内容联网搜索" };
+                    miSearch.Click += OnSearchSelected;
+                    var miBrowser = new MenuItem { Header = "在浏览器里搜索所选内容" };
+                    miBrowser.Click += OnBrowserSelected;
+                    var miCopy = new MenuItem { Header = "复制" };
+                    miCopy.Click += OnCopySelected;
+                    _textMenu.Items.Add(miSearch);
+                    _textMenu.Items.Add(miBrowser);
+                    _textMenu.Items.Add(new Separator());
+                    _textMenu.Items.Add(miCopy);
+                }
+                return _textMenu;
+            }
+        }
+
+        private void OnLineListRightClick(object sender, MouseButtonEventArgs e)
+        {
+            if (_imageMode) return;
+            TextMenu.PlacementTarget = LineList;
+            TextMenu.Placement = PlacementMode.MousePoint;
+            TextMenu.IsOpen = true;
+            e.Handled = true;
+        }
+        private void OnSearchSelected(object sender, RoutedEventArgs e)
+        {
+            string text = GetSelectedText(true);
+            if (string.IsNullOrWhiteSpace(text)) { SetStatus("先选中一段文字，再右键搜索"); return; }
+            if (text.Length > 80) text = text.Substring(0, 80);
+            SearchBox.Text = text;
+            _ = DoSearch();
+        }
+
+        private void OnBrowserSelected(object sender, RoutedEventArgs e)
+        {
+            string text = GetSelectedText(true);
+            if (string.IsNullOrWhiteSpace(text)) { SetStatus("先选中一段文字"); return; }
+            Process.Start(new ProcessStartInfo(Search.BrowserUrl(text)) { UseShellExecute = true })?.Dispose();
+        }
+
+        private void OnCopySelected(object sender, RoutedEventArgs e)
+        {
+            string text = GetSelectedText(false);
+            if (string.IsNullOrEmpty(text)) return;
+            try { Clipboard.SetText(text); SetStatus("已复制 " + text.Length + " 个字符"); } catch { }
+        }
+
+        /// <summary>正文里的 TextBox 会吞掉翻页键，这里统一交给列表滚动。</summary>
+        private void OnLineListKeyDown(object sender, KeyEventArgs e)
+        {
+            if (_textScroll == null) return;
+            double page = Math.Max(40, _textScroll.ViewportHeight - 40);
+            switch (e.Key)
+            {
+                case Key.PageDown: _textScroll.ScrollToVerticalOffset(_textScroll.VerticalOffset + page); e.Handled = true; break;
+                case Key.PageUp: _textScroll.ScrollToVerticalOffset(_textScroll.VerticalOffset - page); e.Handled = true; break;
+                case Key.Space:
+                    if (Keyboard.Modifiers == ModifierKeys.None)
+                    {
+                        _textScroll.ScrollToVerticalOffset(_textScroll.VerticalOffset + page);
+                        e.Handled = true;
+                    }
+                    break;
+                case Key.Home:
+                    if (Keyboard.Modifiers == ModifierKeys.Control) { _textScroll.ScrollToTop(); e.Handled = true; }
+                    break;
+                case Key.End:
+                    if (Keyboard.Modifiers == ModifierKeys.Control) { _textScroll.ScrollToBottom(); e.Handled = true; }
+                    break;
+            }
+        }
         /* ================= 联网搜索 ================= */
 
         private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
@@ -684,3 +800,5 @@ namespace FeiyuReader
         }
     }
 }
+
+
