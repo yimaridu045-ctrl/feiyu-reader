@@ -236,15 +236,10 @@ dotnet publish -c Release -r win-x64 --self-contained true `
 
 实测截图：`find-test2.png`（「拖影」被选中）。
 
-## 十四、跨行选择 / 查找标黄 / 图片翻页 / 主线切换（2026-11-29 05:00）
+## 十五、窗口尺寸自适应 + 桌面快捷方式（2026-11-29 05:40）
 
-1. **跨行选择**：`PreviewMouseLeftButtonDown/Move/Up` + 命中测试（`InputHitTest` → TextBox → `ListBoxItem` →
-   `IndexFromContainer` → `GetCharacterIndexFromPoint`），逐行在该行 TextBox 里 `Select()`，
-   并给 `LineItem.IsSelected` 置位让整行显示淡蓝底（失焦后 TextBox 选中态不可见，必须有这层）；
-   `Ctrl+C` / 右键「复制」走 `GetRangeText()` 拼多行。
-2. **查找标黄**：`LineItem.IsMatch` + `INotifyPropertyChanged`，`DataTrigger` 设 `MatchBrush`；
-   注意 TextBox 上写死 `Background="Transparent"` 会压过触发器，必须挪进 `Style` 的默认 Setter。
-3. **图片翻页**：右下角「‹ 上一张 / 下一张 ›」，到头循环。
-4. **主线切换**：`rewrite/wpf` 快进合并进 `main`；README 增加版本对照表，使用说明追加 3.x 章节。
-
-发布：`v3.0.0`（框架依赖 0.95 MB + 自包含 63 MB 两个包）。
+- 3.0 安装到 `E:\杂物\肥鱼阅读器\肥鱼阅读器-3.0\`（自包含版解压），桌面快捷方式「肥鱼阅读器 3.0」。
+- 修复：旧配置保存的尺寸（1570×1003）在 2048×1152@125% 屏上会超高，
+  新增 `ClampToScreen()`：`GetDpiForWindow` 取真实缩放 + `GetSystemMetrics` 取物理分辨率，
+  再夹到工作区（留 24/72 边距），在 `Loaded` 之后 `Dispatcher.BeginInvoke` 执行。
+  - 踩坑：`VisualTreeHelper.GetDpi(this)` 在视觉树未就绪时返回 1，导致换算错误、夹紧失效。

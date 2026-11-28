@@ -86,6 +86,33 @@ namespace FeiyuReader
             @"^(第\s*[0-9零一二三四五六七八九十百千两]+\s*[章节回卷篇部集]|Chapter\s+\d+|序章|序言|楔子|引子|前言|后记|尾声|番外)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int nIndex);
+        /// <summary>把窗口尺寸夹到当前屏幕内（物理像素 → DIP 换算）。</summary>
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        /// <summary>把窗口夹到当前屏幕工作区内（用 GetDpiForWindow 取真实缩放，避免单位歧义）。</summary>
+        private void ClampToScreen()
+        {
+            try
+            {
+                var helper = new System.Windows.Interop.WindowInteropHelper(this);
+                uint dpi = helper.Handle != IntPtr.Zero ? GetDpiForWindow(helper.Handle) : 96;
+                if (dpi == 0) dpi = 96;
+                double s = dpi / 96.0;
+
+                int screenW = GetSystemMetrics(0);   // SM_CXSCREEN（物理）
+                int screenH = GetSystemMetrics(1);   // SM_CYSCREEN（物理）
+                if (screenW <= 0 || screenH <= 0) return;
+
+                double maxW = screenW / s - 24;
+                double maxH = screenH / s - 72;
+                if (Width > maxW) Width = Math.Max(MinWidth, maxW);
+                if (Height > maxH) Height = Math.Max(MinHeight, maxH);
+            }
+            catch { }
+        }
         public MainWindow()
         {
             InitializeComponent();
@@ -100,6 +127,7 @@ namespace FeiyuReader
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             LoadConfig();
+            Dispatcher.BeginInvoke(new Action(ClampToScreen), DispatcherPriority.Loaded);
             try { App.ApplyTheme(_dark); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
             foreach (var h in HistoryStore.Load()) _history.Add(h);
 
@@ -1077,6 +1105,8 @@ namespace FeiyuReader
                             break;
                     }
                 }
+
+
             }
             catch { }
         }
@@ -1147,6 +1177,13 @@ namespace FeiyuReader
         }
     }
 }
+
+
+
+
+
+
+
 
 
 
