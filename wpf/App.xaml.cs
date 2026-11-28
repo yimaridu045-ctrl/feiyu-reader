@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
@@ -30,6 +30,12 @@ namespace FeiyuReader
             { "HoverBrush",  Color.FromRgb(0x26, 0x2B, 0x35) },
         };
 
+        static App()
+        {
+            // .NET 8 默认只有 Unicode 编码，GBK/Big5 需要注册代码页提供程序
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        }
+
         public static void ApplyTheme(bool dark)
         {
             var set = dark ? Dark : Light;
@@ -38,3 +44,4 @@ namespace FeiyuReader
         }
     }
 }
+

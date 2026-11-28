@@ -114,3 +114,26 @@ dotnet publish -c Release -r win-x64 --self-contained false
 4. 快捷键与配置持久化（`config.ini`，键名沿用旧版：`fontSize`/`fontFamily`/`theme`/`width`/`height`）
 5. 大文件性能：一行一段改为按章分段或虚拟化
 6. 发布到 GitHub：分支 `rewrite/wpf` → 预览 release `3.0.0-preview`
+
+## 九、第二轮完成（2026-11-29 02:00）
+
+- [x] **图片查看**：`Image` + `ScaleTransform/TranslateTransform`；滚轮以光标为中心缩放（0.05×~16×）、
+  左键拖动平移、双击在适应/1:1 间切换；左侧列出同目录图片（本机 66 张实测正常）。
+- [x] **联网搜索**：`Core\Search.cs` 重写（原版依赖 `System.Web.Extensions`，.NET 8 已移除该程序集）：
+  - 百度百科（Bing `site:` 限定 + 解码跳转链接）→ 维基百科兜底；
+  - 可选 Serper(Google) Key；
+  - 浏览器兜底走百度。
+  - 控制台实测：查询「量子力学」→ 来源 百度百科，词条 URL 正确解码。
+- [x] **编码切换**：顶栏下拉「自动识别 / UTF-8 / GBK / Big5 / UTF-16」，切换后自动重开；
+  加了 `System.Text.Encoding.CodePages` 包并在 `App` 静态构造里注册 Provider（否则 GBK 报错）。
+- [x] **快捷键**：`Ctrl+O` 打开、`Ctrl+F` 聚焦搜索、`Ctrl+加/减` 字号、`T` 主题、`Esc` 清空/退出搜索。
+- [x] **配置持久化**：`config.ini`（`fontSize`/`fontFamily`/`theme`/`width`/`height`/`proxy`/`serperKey`），
+  目录可用 `FY_HISTORY_DIR` 覆盖。
+- [x] **正文自动换行**：按 `Reader.ActualWidth` 设置 `Document.PageWidth` / `ColumnWidth`，窗口缩放不再横向溢出。
+- [x] 发布：单文件 **" + $size + " KB**（框架依赖，需 .NET 8 Desktop Runtime）。
+
+### 遗留
+1. 搜索框没有占位提示文字（纯空框），可加灰色 hint。
+2. 大文件仍是"一行一段"，10 MB 以上会吃内存（下一步做按章分段/虚拟化）。
+3. 图片不支持 webp（WPF `BitmapImage` 原生不支持，需引入 `WebP` 解码库或走 WIC 互操作）。
+4. 尚未出 GitHub preview release（代码已在 `rewrite/wpf` 分支）。
