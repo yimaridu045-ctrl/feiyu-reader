@@ -137,3 +137,33 @@ dotnet publish -c Release -r win-x64 --self-contained false
 2. 大文件仍是"一行一段"，10 MB 以上会吃内存（下一步做按章分段/虚拟化）。
 3. 图片不支持 webp（WPF `BitmapImage` 原生不支持，需引入 `WebP` 解码库或走 WIC 互操作）。
 4. 尚未出 GitHub preview release（代码已在 `rewrite/wpf` 分支）。
+
+## 十、大文件卡顿修复（2026-11-29 02:40）
+
+**问题**：打开《斗破苍穹》（约 5–10 MB）后界面卡死、不响应。
+
+**根因**：正文用 `FlowDocument`，且**每行一个 `Paragraph`**。5 MB 文本 ≈ 8 万行 ≈ 8 万个排版对象，
+WPF 的 `FlowDocument` 不做虚拟化，全部测量排版 → 主线程直接堵死。
+
+**改法**：正文换成**虚拟化 ListBox**：
+- `ListBox` + `VirtualizingPanel.IsVirtualizing=True` + `VirtualizationMode=Recycling` + `ScrollUnit=Pixel`
+- 每行一个轻量 `LineItem {Text, IsChapter}`，只创建可见行的容器
+- 章节加粗用 `DataTrigger`，不重建对象
+- 分行 + 章节识别只在**后台线程做一次**（旧版 split 了两遍）
+- 加载时显示遮罩提示，`async/await` 保证 UI 不冻结
+- 目录跳转改用 `ListBox.ScrollIntoView(item)`
+- 进度仍按滚动比例存（`ScrollViewer` 像素偏移）
+
+**实测（5.7 MB / 80,001 行 / 4,000 章）**：
+
+| 指标 | 结果 |
+|---|---|
+| 载入耗时 | **74 ms** |
+| 窗口响应（WM_NULL 往返） | **1–4 ms** |
+| 30 次 PageDown | 17 ms |
+| 内存占用 | 141–157 MB |
+| 对比：旧 WinForms 版同文件 | 响应 3 ms / 101 MB（本来就够用） |
+
+### 附带变化
+- `FlowDocumentScrollViewer` 移除，`PageWidth/FitDocumentWidth` 相关逻辑删除
+- 行间距改为 `TextBlock.Margin`（模板里统一 12px，章节行上下 14px）

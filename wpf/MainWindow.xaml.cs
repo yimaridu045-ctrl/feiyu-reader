@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -7,42 +7,48 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using FeiyuReader.Core;
 using Microsoft.Win32;
 
 namespace FeiyuReader
 {
+    /// <summary>正文一行。列表虚拟化后只创建可见行的容器，几百万行也不会卡。</summary>
+    public sealed class LineItem
+    {
+        public string Text { get; set; }
+        public bool IsChapter { get; set; }
+    }
+
     public partial class MainWindow : Window
     {
         private static readonly string[] ImageExts =
             { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".ico" };
 
         private readonly List<HistoryEntry> _history = new List<HistoryEntry>();
-        private readonly List<Paragraph> _paragraphs = new List<Paragraph>();
-        private readonly List<int> _chapterParagraph = new List<int>();
+        private readonly List<int> _chapterLines = new List<int>();
+        private List<LineItem> _lines = new List<LineItem>();
         private SearchResult _search;
-        private string _imageDir;
         private string[] _imageFiles = new string[0];
         private int _imageIndex = -1;
 
         private string _path;
-        private string _text = "";
         private string _forcedEncoding = "auto";
         private bool _imageMode;
         private bool _dark;
         private double _fontSize = 18;
         private string _fontFamily = "Microsoft YaHei UI";
-        private ScrollViewer _sv;
+        private ScrollViewer _textScroll;
         private bool _suppressScrollTrack;
         private bool _suppressComboEvents;
         private double _imgScale = 1;
         private Point _imgOrigin;
         private Point _imgPanStart;
         private bool _imgDragging;
+        private bool _loading;
 
         private static readonly Regex ChapterRe = new Regex(
             @"^(第\s*[0-9零一二三四五六七八九十百千两]+\s*[章节回卷篇部集]|Chapter\s+\d+|序章|序言|楔子|引子|前言|后记|尾声|番外)",
@@ -65,15 +71,34 @@ namespace FeiyuReader
             try { App.ApplyTheme(_dark); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
             foreach (var h in HistoryStore.Load()) _history.Add(h);
 
-            Reader.ApplyTemplate();
-            _sv = FindChild<ScrollViewer>(Reader);
-            if (_sv != null) _sv.ScrollChanged += OnScrollChanged;
-            Reader.SizeChanged += (s2, e2) => FitDocumentWidth();
+            LineList.FontSize = _fontSize;
+            LineList.FontFamily = new FontFamily(_fontFamily);
+
+            // 列表的 ScrollViewer 在模板应用后才有，延后取一次
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _textScroll = FindChild<ScrollViewer>(LineList);
+                if (_textScroll != null) _textScroll.ScrollChanged += OnScrollChanged;
+                AfterTextScrollReady();
+            }), DispatcherPriority.Loaded);
 
             string[] args = Environment.GetCommandLineArgs();
             if (args.Length > 1 && File.Exists(args[1])) Open(args[1]);
             else if (_history.Count > 0) ShowHistory();
             else SetStatus("把文件拖进来，或点「打开文件」；Ctrl+O 打开、Ctrl+F 搜索");
+        }
+
+        private long _pendingPosition;
+        private bool _hasPendingPosition;
+
+        private void AfterTextScrollReady()
+        {
+            if (_hasPendingPosition)
+            {
+                var pos = _pendingPosition;
+                _hasPendingPosition = false;
+                RestoreScroll(pos);
+            }
         }
 
         /* ================= 打开文件 / 图片 ================= */
@@ -102,44 +127,110 @@ namespace FeiyuReader
             return ImageExts.Contains(ext);
         }
 
-        private void Open(string path)
+        private async void Open(string path)
         {
+            if (_loading) return;
             try
             {
                 if (IsImage(path)) { OpenImage(path); return; }
+                await OpenTextAsync(path);
+            }
+            catch (Exception ex)
+            {
+                LoadingPanel.Visibility = Visibility.Collapsed;
+                MessageBox.Show(this, "打开失败：" + ex.Message, "肥鱼阅读器");
+            }
+        }
 
-                var r = TextExtract.FromFile(path, _forcedEncoding);
+        private async Task OpenTextAsync(string path)
+        {
+            _loading = true;
+            LoadingPanel.Visibility = Visibility.Visible;
+            LoadingText.Text = "正在读取 " + Path.GetFileName(path) + " …";
+            Mouse.OverrideCursor = Cursors.Wait;
+            var sw = Stopwatch.StartNew();
+
+            try
+            {
+                string forced = _forcedEncoding;
+                // 读文件 + 解码在后台线程，UI 不卡
+                var r = await Task.Run(() => TextExtract.FromFile(path, forced));
                 if (r == null || string.IsNullOrEmpty(r.Text))
                 {
                     MessageBox.Show(this, "这个文件没读到文本内容。", "肥鱼阅读器");
                     return;
                 }
 
+                LoadingText.Text = "正在分行与识别章节…";
+                // 分行 + 章节识别也只做一次（旧版在这里 split 了两遍）
+                var built = await Task.Run(() => BuildLines(r.Text));
+
                 _path = path;
-                _text = r.Text;
                 _imageMode = false;
-                Reader.Visibility = Visibility.Visible;
+                _lines = built.Item1;
+                _chapterLines.Clear();
+                _chapterLines.AddRange(built.Item2);
+
+                LineList.ItemsSource = _lines;
+                TocList.ItemsSource = null;
+                TocList.Items.Clear();
+                foreach (var idx in _chapterLines) TocList.Items.Add(_lines[idx].Text.Trim());
+                TocHead.Text = _chapterLines.Count > 0
+                    ? "目录 · " + _chapterLines.Count + " 章"
+                    : "目录 · 未识别到章节";
+                if (_chapterLines.Count == 0) TocList.Items.Add("（未识别到章节标题）");
+
+                LineList.Visibility = Visibility.Visible;
                 ImageView.Visibility = Visibility.Collapsed;
                 Title = Path.GetFileName(path) + " - 肥鱼阅读器";
-                BuildDocument(_text);
-                BuildToc(_text);
-                FitDocumentWidth();
 
                 long pos = HistoryPosition(path);
-                RestoreScroll(pos);
+                _pendingPosition = pos;
+                _hasPendingPosition = true;
+                if (_textScroll == null) _textScroll = FindChild<ScrollViewer>(LineList);
+                if (_textScroll != null) AfterTextScrollReady();
+
+                sw.Stop();
                 SetStatus(Path.GetFileName(path) + "　" + r.Format + "　" + r.Encoding + "　" +
-                          FormatSize(new FileInfo(path).Length) + "　" + CountChapters() + " 章");
+                          FormatSize(new FileInfo(path).Length) + "　" +
+                          _lines.Count.ToString("N0") + " 行　" +
+                          _chapterLines.Count + " 章　载入 " + sw.ElapsedMilliseconds + "ms");
 
                 HistoryStore.Touch(_history, path, new FileInfo(path).Length, "text", pos);
                 HistoryStore.Save(_history);
             }
-            catch (Exception ex)
+            finally
             {
-                MessageBox.Show(this, "打开失败：" + ex.Message, "肥鱼阅读器");
+                Mouse.OverrideCursor = null;
+                LoadingPanel.Visibility = Visibility.Collapsed;
+                _loading = false;
             }
         }
 
-        private int CountChapters() { return _chapterParagraph.Count; }
+        /// <summary>把整段文本切成行并标记章节（后台线程执行）。</summary>
+        private static Tuple<List<LineItem>, List<int>> BuildLines(string text)
+        {
+            var items = new List<LineItem>(Math.Max(64, text.Length / 40));
+            var chapters = new List<int>();
+
+            int start = 0, len = text.Length;
+            while (start <= len)
+            {
+                int nl = text.IndexOf('\n', start);
+                int end = nl < 0 ? len : nl;
+                int realEnd = end;
+                if (realEnd > start && text[realEnd - 1] == '\r') realEnd--;
+
+                string line = realEnd > start ? text.Substring(start, realEnd - start) : "";
+                bool isChapter = line.Length > 0 && line.Length <= 60 && ChapterRe.IsMatch(line.Trim());
+                if (isChapter) chapters.Add(items.Count);
+                items.Add(new LineItem { Text = line.Length == 0 ? " " : line, IsChapter = isChapter });
+
+                if (nl < 0) break;
+                start = nl + 1;
+            }
+            return Tuple.Create(items, chapters);
+        }
 
         private void OpenImage(string path)
         {
@@ -154,20 +245,24 @@ namespace FeiyuReader
 
                 _path = path;
                 _imageMode = true;
-                _imageDir = Path.GetDirectoryName(path);
-                _imageFiles = Directory.GetFiles(_imageDir)
+                string dir = Path.GetDirectoryName(path);
+                _imageFiles = Directory.GetFiles(dir)
                     .Where(p => ImageExts.Contains((Path.GetExtension(p) ?? "").ToLowerInvariant()))
                     .OrderBy(p => p, StringComparer.CurrentCultureIgnoreCase)
                     .ToArray();
                 _imageIndex = Array.FindIndex(_imageFiles, p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
 
                 ImageView.Source = bmp;
-                Reader.Visibility = Visibility.Collapsed;
+                LineList.Visibility = Visibility.Collapsed;
                 ImageView.Visibility = Visibility.Visible;
                 FitImage();
                 Title = Path.GetFileName(path) + " - 肥鱼阅读器";
 
-                BuildImageList(path);
+                TocList.Items.Clear();
+                foreach (var f in _imageFiles) TocList.Items.Add(Path.GetFileName(f));
+                TocHead.Text = "同目录图片 · " + _imageFiles.Length + " 张";
+                TocList.SelectedIndex = _imageIndex;
+
                 SetStatus(Path.GetFileName(path) + "　图片　" + bmp.PixelWidth + "×" + bmp.PixelHeight +
                           "　" + (_imageIndex + 1) + "/" + _imageFiles.Length + "　" +
                           FormatSize(new FileInfo(path).Length));
@@ -182,80 +277,7 @@ namespace FeiyuReader
             }
         }
 
-        /* ================= 渲染 ================= */
-
-        private void BuildDocument(string text)
-        {
-            var doc = new FlowDocument
-            {
-                PagePadding = new Thickness(0),
-                FontSize = _fontSize,
-                FontFamily = new FontFamily(_fontFamily),
-                LineHeight = _fontSize * 1.9
-            };
-
-            _paragraphs.Clear();
-            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-
-            foreach (var raw in lines)
-            {
-                var p = new Paragraph
-                {
-                    Margin = new Thickness(0),
-                    FontSize = _fontSize,
-                    FontFamily = new FontFamily(_fontFamily)
-                };
-                p.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
-                p.Inlines.Add(new Run(raw.Length == 0 ? " " : raw));
-                if (raw.Length > 0 && raw.Length <= 60 && ChapterRe.IsMatch(raw.Trim()))
-                    p.FontWeight = FontWeights.SemiBold;
-
-                _paragraphs.Add(p);
-                doc.Blocks.Add(p);
-            }
-
-            Reader.Document = doc;
-            UpdateProgress();
-        }
-
-        private void FitDocumentWidth()
-        {
-            if (Reader.Document == null) return;
-            double w = Reader.ActualWidth - 90;
-            if (w < 200) w = 200;
-            Reader.Document.PageWidth = w;
-            Reader.Document.ColumnWidth = w;
-        }
-
-        private void BuildToc(string text)
-        {
-            _chapterParagraph.Clear();
-            TocList.Items.Clear();
-
-            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            for (int i = 0; i < lines.Length; i++)
-            {
-                string line = lines[i].Trim();
-                if (line.Length > 0 && line.Length <= 60 && ChapterRe.IsMatch(line))
-                {
-                    _chapterParagraph.Add(i);
-                    TocList.Items.Add(line);
-                }
-            }
-
-            TocHead.Text = _chapterParagraph.Count > 0
-                ? "目录 · " + _chapterParagraph.Count + " 章"
-                : "目录 · 未识别到章节";
-            if (_chapterParagraph.Count == 0) TocList.Items.Add("（未识别到章节标题）");
-        }
-
-        private void BuildImageList(string path)
-        {
-            TocList.Items.Clear();
-            foreach (var f in _imageFiles) TocList.Items.Add(Path.GetFileName(f));
-            TocHead.Text = "同目录图片 · " + _imageFiles.Length + " 张";
-            TocList.SelectedIndex = _imageIndex;
-        }
+        /* ================= 目录 / 历史 ================= */
 
         private void ShowHistory()
         {
@@ -268,8 +290,9 @@ namespace FeiyuReader
 
         private void OnTocSelected(object sender, SelectionChangedEventArgs e)
         {
+            if (_search != null) return;
             int idx = TocList.SelectedIndex;
-            if (idx < 0 || _search != null) return;
+            if (idx < 0) return;
 
             if (_imageMode && idx < _imageFiles.Length)
             {
@@ -277,12 +300,22 @@ namespace FeiyuReader
                     Open(_imageFiles[idx]);
                 return;
             }
-            if (_path == null) { if (idx < _history.Count) Open(_history[idx].Path); return; }
-            if (idx < _chapterParagraph.Count && _chapterParagraph[idx] < _paragraphs.Count)
+
+            if (_path == null || _lines.Count == 0)
             {
-                _suppressScrollTrack = true;
-                try { _paragraphs[_chapterParagraph[idx]].BringIntoView(); }
-                finally { _suppressScrollTrack = false; }
+                if (idx < _history.Count) Open(_history[idx].Path);
+                return;
+            }
+
+            if (idx < _chapterLines.Count)
+            {
+                int line = _chapterLines[idx];
+                if (line >= 0 && line < _lines.Count)
+                {
+                    _suppressScrollTrack = true;
+                    try { LineList.ScrollIntoView(_lines[line]); }
+                    finally { _suppressScrollTrack = false; }
+                }
             }
         }
 
@@ -296,17 +329,17 @@ namespace FeiyuReader
 
         /* ================= 联网搜索 ================= */
 
+        private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+        {
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private async void OnSearchClick(object sender, RoutedEventArgs e) { await DoSearch(); }
 
         private async void OnSearchKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter) { await DoSearch(); e.Handled = true; }
             else if (e.Key == Key.Escape) { SearchBox.Text = ""; e.Handled = true; }
-        }
-
-        private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
-        {
-            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async Task DoSearch()
@@ -370,7 +403,13 @@ namespace FeiyuReader
         private void OnImageMouseDown(object sender, MouseButtonEventArgs e)
         {
             if (!_imageMode) return;
-            if (e.ClickCount >= 2) { OnImageDoubleClick(sender, e); return; }
+            if (e.ClickCount >= 2)
+            {
+                if (_imgScale > 1.01) FitImage();
+                else { ImgScale.ScaleX = ImgScale.ScaleY = 1; ImgOffset.X = ImgOffset.Y = 0; _imgScale = 1; }
+                ProgressText.Text = Math.Round(_imgScale * 100) + "%";
+                return;
+            }
             _imgDragging = true;
             _imgPanStart = e.GetPosition(this);
             _imgOrigin = new Point(ImgOffset.X, ImgOffset.Y);
@@ -389,19 +428,6 @@ namespace FeiyuReader
         {
             _imgDragging = false;
             ImageView.ReleaseMouseCapture();
-        }
-
-        private void OnImageDoubleClick(object sender, object e)
-        {
-            if (!_imageMode) return;
-            if (_imgScale > 1.01) FitImage();
-            else
-            {
-                ImgScale.ScaleX = ImgScale.ScaleY = 1;
-                ImgOffset.X = ImgOffset.Y = 0;
-                _imgScale = 1;
-            }
-            ProgressText.Text = Math.Round(_imgScale * 100) + "%";
         }
 
         /* ================= 字体 / 编码 / 主题 ================= */
@@ -460,15 +486,8 @@ namespace FeiyuReader
 
         private void ApplyFont()
         {
-            if (Reader.Document == null) return;
-            foreach (var p in _paragraphs)
-            {
-                p.FontSize = _fontSize;
-                p.FontFamily = new FontFamily(_fontFamily);
-            }
-            Reader.Document.FontSize = _fontSize;
-            Reader.Document.FontFamily = new FontFamily(_fontFamily);
-            Reader.Document.LineHeight = _fontSize * 1.9;
+            LineList.FontSize = _fontSize;
+            LineList.FontFamily = new FontFamily(_fontFamily);
         }
 
         private void OnThemeClick(object sender, RoutedEventArgs e)
@@ -491,7 +510,12 @@ namespace FeiyuReader
                 if (e.Key == Key.Subtract || e.Key == Key.OemMinus) { SetFont(_fontSize - 1); e.Handled = true; return; }
             }
             if (e.Key == Key.T) { OnThemeClick(null, null); e.Handled = true; return; }
-            if (e.Key == Key.Escape) { _search = null; if (!string.IsNullOrEmpty(SearchBox.Text)) SearchBox.Text = ""; e.Handled = true; return; }
+            if (e.Key == Key.Escape)
+            {
+                _search = null;
+                if (!string.IsNullOrEmpty(SearchBox.Text)) SearchBox.Text = "";
+                e.Handled = true;
+            }
         }
 
         /* ================= 进度 / 配置 ================= */
@@ -504,8 +528,8 @@ namespace FeiyuReader
 
         private void UpdateProgress()
         {
-            if (_sv == null) return;
-            double ratio = _sv.ScrollableHeight <= 0 ? 0 : _sv.VerticalOffset / _sv.ScrollableHeight;
+            if (_textScroll == null) return;
+            double ratio = _textScroll.ScrollableHeight <= 0 ? 0 : _textScroll.VerticalOffset / _textScroll.ScrollableHeight;
             ProgressText.Text = Math.Round(ratio * 100) + "%";
         }
 
@@ -518,26 +542,26 @@ namespace FeiyuReader
 
         private void RestoreScroll(long pos)
         {
-            if (_sv == null) return;
+            if (_textScroll == null) { _pendingPosition = pos; _hasPendingPosition = true; return; }
             double ratio = Math.Max(0, Math.Min(1, pos / 100000.0));
             _suppressScrollTrack = true;
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 try
                 {
-                    if (_sv.ScrollableHeight > 0) _sv.ScrollToVerticalOffset(_sv.ScrollableHeight * ratio);
+                    if (_textScroll.ScrollableHeight > 0) _textScroll.ScrollToVerticalOffset(_textScroll.ScrollableHeight * ratio);
                 }
                 finally { _suppressScrollTrack = false; }
-            }), System.Windows.Threading.DispatcherPriority.Background);
+            }), DispatcherPriority.Background);
         }
 
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             try
             {
-                if (!_imageMode && _path != null && _sv != null && File.Exists(_path))
+                if (!_imageMode && _path != null && _textScroll != null && File.Exists(_path))
                 {
-                    double ratio = _sv.ScrollableHeight <= 0 ? 0 : _sv.VerticalOffset / _sv.ScrollableHeight;
+                    double ratio = _textScroll.ScrollableHeight <= 0 ? 0 : _textScroll.VerticalOffset / _textScroll.ScrollableHeight;
                     HistoryStore.Touch(_history, _path, new FileInfo(_path).Length, "text", (long)(ratio * 100000));
                     HistoryStore.Save(_history);
                 }
@@ -660,5 +684,3 @@ namespace FeiyuReader
         }
     }
 }
-
-

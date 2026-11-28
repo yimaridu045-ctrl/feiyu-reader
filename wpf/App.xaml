@@ -1,4 +1,4 @@
-<Application x:Class="FeiyuReader.App"
+﻿<Application x:Class="FeiyuReader.App"
               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               StartupUri="MainWindow.xaml">
@@ -88,5 +88,19 @@
             </Setter>
         </Style>
 
+        <!-- 正文行容器：去掉选中高亮与焦点框，纯文本呈现 -->
+        <Style x:Key="TextLineItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </Application.Resources>
 </Application>
+

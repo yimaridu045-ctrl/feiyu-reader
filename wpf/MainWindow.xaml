@@ -1,4 +1,4 @@
-﻿<Window x:Class="FeiyuReader.MainWindow"
+<Window x:Class="FeiyuReader.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="肥鱼阅读器" Height="800" Width="1240"
@@ -56,17 +56,16 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid Grid.Column="0">
-
-            <TextBox x:Name="SearchBox" Height="32" VerticalContentAlignment="Center"
-                     Padding="10,0" FontSize="13"
-                     Background="{DynamicResource CardBrush}"
-                     Foreground="{DynamicResource TextBrush}"
-                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                     KeyDown="OnSearchKeyDown" TextChanged="OnSearchTextChanged"
-                     ToolTip="输入关键词后回车联网搜索（Esc 清空）"/>
-            <TextBlock x:Name="SearchHint" Text="输入关键词后回车联网搜索（Esc 清空）"
-                       Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsHitTestVisible="False"
-                       Foreground="{DynamicResource SubBrush}"/>
+                <TextBox x:Name="SearchBox" Height="32" VerticalContentAlignment="Center"
+                         Padding="10,0" FontSize="13"
+                         Background="{DynamicResource CardBrush}"
+                         Foreground="{DynamicResource TextBrush}"
+                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                         KeyDown="OnSearchKeyDown" TextChanged="OnSearchTextChanged"/>
+                <TextBlock x:Name="SearchHint" Text="输入关键词后回车联网搜索（Esc 清空）"
+                           Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13"
+                           IsHitTestVisible="False"
+                           Foreground="{DynamicResource SubBrush}"/>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
                 <Button x:Name="SearchBtn" Content="搜索" Style="{StaticResource FlatButton}"
@@ -99,21 +98,44 @@
                 </DockPanel>
             </Border>
 
-            <!-- 右侧：正文 / 图片 -->
+            <!-- 右侧：正文（虚拟化列表）/ 图片 -->
             <Border Grid.Column="1" Background="{DynamicResource CardBrush}"
                     CornerRadius="12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     Margin="0,0,0,14" Padding="28,18">
                 <Grid>
-                    <FlowDocumentScrollViewer x:Name="Reader"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled"
-                                              IsToolBarVisible="False"
-                                              Background="Transparent"/>
+                    <!-- 虚拟化文本列表：只渲染可见行，几百万行也不卡 -->
+                    <ListBox x:Name="LineList" BorderThickness="0" Background="Transparent"
+                             Visibility="Collapsed"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             ItemContainerStyle="{StaticResource TextLineItem}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Margin="0,0,0,12">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChapter}" Value="True">
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter Property="Margin" Value="0,14,0,14"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
                     <Image x:Name="ImageView" Visibility="Collapsed" Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
                            MouseWheel="OnImageWheel" MouseLeftButtonDown="OnImageMouseDown"
                            MouseMove="OnImageMouseMove" MouseLeftButtonUp="OnImageMouseUp"
-                           
                            RenderTransformOrigin="0,0">
                         <Image.RenderTransform>
                             <TransformGroup>
@@ -122,6 +144,14 @@
                             </TransformGroup>
                         </Image.RenderTransform>
                     </Image>
+
+                    <!-- 加载提示 -->
+                    <Border x:Name="LoadingPanel" Visibility="Collapsed"
+                            Background="{DynamicResource CardBrush}">
+                        <TextBlock x:Name="LoadingText" Text="正在加载…" FontSize="14"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SubBrush}"/>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
@@ -139,6 +169,3 @@
         </Grid>
     </Grid>
 </Window>
-
-
-
