@@ -58,8 +58,14 @@
                         Width="52" Margin="0,0,6,0" ToolTip="正文字符串查找（Ctrl+F）"
                         Click="OnFindClick"/>
                 <ComboBox x:Name="SchemeBox" Width="96" Height="32" Margin="0,0,6,0"
-                          VerticalContentAlignment="Center" ToolTip="配色方案"
+                          VerticalContentAlignment="Center" ToolTip="配色方案（主色）"
                           SelectionChanged="OnSchemeChanged"/>
+                <ComboBox x:Name="BgBox" Width="92" Height="32" Margin="0,0,6,0"
+                          VerticalContentAlignment="Center" ToolTip="背景色"
+                          SelectionChanged="OnBgChanged"/>
+                <Button x:Name="EyeBtn" Content="护眼" Style="{StaticResource FlatButton}"
+                        Width="82" Margin="0,0,6,0" ToolTip="护眼模式（点击开/关，右键调强度）"
+                        Click="OnEyeClick" MouseRightButtonUp="OnEyeRightClick"/>
                 <Button x:Name="ThemeBtn" Content="深色" Style="{StaticResource FlatButton}"
                         Width="58" Click="OnThemeClick"/>
             </StackPanel>
@@ -217,6 +223,22 @@
             </Border>
         </Grid>
 
+        <!-- 护眼强度调节弹层 -->
+        <Popup x:Name="EyePopup" PlacementTarget="{Binding ElementName=EyeBtn}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True">
+            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="14,12">
+                <StackPanel Width="210">
+                    <TextBlock Text="护眼强度" FontSize="12" Foreground="{DynamicResource SubBrush}"/>
+                    <Slider x:Name="EyeSlider" Minimum="0" Maximum="100" TickFrequency="5"
+                            IsSnapToTickEnabled="True" Margin="0,8,0,0"
+                            ValueChanged="OnEyeSliderChanged"/>
+                    <TextBlock x:Name="EyeValue" Text="0%" FontSize="12" Margin="0,6,0,0"
+                               Foreground="{DynamicResource SubBrush}"/>
+                </StackPanel>
+            </Border>
+        </Popup>
+
         <!-- ================= 页脚 ================= -->
         <Grid Grid.Row="3" Margin="26,0,26,12">
             <Grid.ColumnDefinitions>
@@ -228,8 +250,13 @@
             <TextBlock x:Name="ProgressText" Grid.Column="1" FontSize="12"
                        Foreground="{DynamicResource SubBrush}"/>
         </Grid>
+        <!-- 护眼色罩：覆盖整窗，不影响交互 -->
+        <Border x:Name="EyeOverlay" Grid.RowSpan="4" Background="#FFB74D"
+                Opacity="0" IsHitTestVisible="False" Panel.ZIndex="99"/>
     </Grid>
 </Window>
+
+
 
 
 

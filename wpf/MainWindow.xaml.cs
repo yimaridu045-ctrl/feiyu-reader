@@ -72,6 +72,8 @@ namespace FeiyuReader
         private bool _imageMode;
         private bool _dark;
         private int _scheme = 0;
+        private int _bg = 0;
+        private int _eye = 0;       // 护眼强度 0~100
         private double _fontSize = 18;
         private string _fontFamily = "Microsoft YaHei UI";
         private ScrollViewer _textScroll;
@@ -129,9 +131,12 @@ namespace FeiyuReader
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             LoadConfig();
-            FillSchemes();   // 用配置里的配色回填下拉（否则显示默认项）
+            FillSchemes();   // 用配置里的配色/背景回填下拉（否则显示默认项）
+            FillPalettes();
             Dispatcher.BeginInvoke(new Action(ClampToScreen), DispatcherPriority.Loaded);
-            try { App.ApplyTheme(_dark, _scheme); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
+            try { App.ApplyTheme(_dark, _scheme, _bg); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
+            EyeSlider.Value = _eye;
+            UpdateEyeCare();
             foreach (var h in HistoryStore.Load()) _history.Add(h);
 
             LineList.FontSize = _fontSize;
@@ -991,14 +996,65 @@ namespace FeiyuReader
         {
             if (_suppressComboEvents || SchemeBox.SelectedIndex < 0) return;
             _scheme = SchemeBox.SelectedIndex;
-            App.ApplyTheme(_dark, _scheme);
+            App.ApplyTheme(_dark, _scheme, _bg);
             SaveConfig();
         }
 
+        private void FillPalettes()
+        {
+            _suppressComboEvents = true;
+            BgBox.ItemsSource = App.Palettes;
+            BgBox.DisplayMemberPath = "Name";
+            BgBox.SelectedIndex = Math.Max(0, Math.Min(App.Palettes.Length - 1, _bg));
+            _suppressComboEvents = false;
+        }
+
+        private void OnBgChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressComboEvents || BgBox.SelectedIndex < 0) return;
+            _bg = BgBox.SelectedIndex;
+            App.ApplyTheme(_dark, _scheme, _bg);
+            SaveConfig();
+        }
+
+        /* ---------------- 护眼模式 ---------------- */
+
+        private void OnEyeClick(object sender, RoutedEventArgs e)
+        {
+            // 点击开/关；当前为 0 时给个默认强度
+            _eye = _eye > 0 ? 0 : 40;
+            EyeSlider.Value = _eye;
+            UpdateEyeCare();
+            SaveConfig();
+        }
+
+        private void OnEyeRightClick(object sender, MouseButtonEventArgs e)
+        {
+            EyePopup.IsOpen = true;
+            e.Handled = true;
+        }
+
+        private void OnEyeSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            _eye = (int)Math.Round(e.NewValue);
+            UpdateEyeCare();
+            SaveConfig();
+        }
+
+        /// <summary>护眼：暖色罩按强度叠加（最高 35% 不透明度，保证可读性）。</summary>
+        private void UpdateEyeCare()
+        {
+            if (EyeOverlay == null) return;
+            double opacity = Math.Max(0, Math.Min(100, _eye)) / 100.0 * 0.35;
+            EyeOverlay.Opacity = opacity;
+            EyeOverlay.Visibility = opacity > 0.001 ? Visibility.Visible : Visibility.Collapsed;
+            if (EyeValue != null) EyeValue.Text = _eye + "%";
+            if (EyeBtn != null) EyeBtn.Content = _eye > 0 ? ("护眼 " + _eye) : "护眼";
+        }
         private void OnThemeClick(object sender, RoutedEventArgs e)
         {
             _dark = !_dark;
-            App.ApplyTheme(_dark, _scheme);
+            App.ApplyTheme(_dark, _scheme, _bg);
             ThemeBtn.Content = _dark ? "浅色" : "深色";
             SaveConfig();
         }
@@ -1120,6 +1176,12 @@ namespace FeiyuReader
                         case "scheme":
                             int sc; if (int.TryParse(val, out sc)) _scheme = Math.Max(0, Math.Min(App.Schemes.Length - 1, sc));
                             break;
+                        case "bg":
+                            int bg; if (int.TryParse(val, out bg)) _bg = Math.Max(0, Math.Min(App.Palettes.Length - 1, bg));
+                            break;
+                        case "eyeCare":
+                            int ey; if (int.TryParse(val, out ey)) _eye = Math.Max(0, Math.Min(100, ey));
+                            break;
                         case "width":
                             double w; if (double.TryParse(val, out w) && w > 600) Width = w;
                             break;
@@ -1144,6 +1206,8 @@ namespace FeiyuReader
                     "fontFamily=" + _fontFamily,
                     "theme=" + (_dark ? "dark" : "light"),
                     "scheme=" + _scheme,
+                    "bg=" + _bg,
+                    "eyeCare=" + _eye,
                     "width=" + (int)ActualWidth,
                     "height=" + (int)ActualHeight
                 }));
@@ -1201,6 +1265,7 @@ namespace FeiyuReader
         }
     }
 }
+
 
 
 

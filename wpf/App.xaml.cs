@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Media;
 
@@ -12,8 +12,35 @@ namespace FeiyuReader
         public Color DarkAccent { get; set; }
     }
 
+    /// <summary>一套背景方案（浅色/深色各自的底色与卡片色）。</summary>
+    public sealed class BgPalette
+    {
+        public string Name { get; set; }
+        public Color LightBg { get; set; }
+        public Color LightCard { get; set; }
+        public Color LightLine { get; set; }
+        public Color DarkBg { get; set; }
+        public Color DarkCard { get; set; }
+        public Color DarkLine { get; set; }
+    }
+
     public partial class App : Application
     {
+        public static readonly BgPalette[] Palettes =
+        {
+            new BgPalette { Name = "经典白", LightBg = Hex("F6F7F9"), LightCard = Hex("FFFFFF"), LightLine = Hex("E5E7EB"),
+                            DarkBg = Hex("16181C"), DarkCard = Hex("1D2129"), DarkLine = Hex("2E3440") },
+            new BgPalette { Name = "羊皮纸", LightBg = Hex("F3EADA"), LightCard = Hex("FBF5E7"), LightLine = Hex("E6D9C3"),
+                            DarkBg = Hex("221C16"), DarkCard = Hex("2C2520"), DarkLine = Hex("3F372E") },
+            new BgPalette { Name = "护眼绿", LightBg = Hex("E7F0E3"), LightCard = Hex("F5F9F2"), LightLine = Hex("D5E3CE"),
+                            DarkBg = Hex("151C17"), DarkCard = Hex("1D2620"), DarkLine = Hex("2F3B32") },
+            new BgPalette { Name = "冷雾蓝", LightBg = Hex("E9EEF5"), LightCard = Hex("F7FAFD"), LightLine = Hex("D8E1EC"),
+                            DarkBg = Hex("131A24"), DarkCard = Hex("1B2431"), DarkLine = Hex("2C3A4C") },
+            new BgPalette { Name = "纯白", LightBg = Hex("FFFFFF"), LightCard = Hex("FFFFFF"), LightLine = Hex("E8E8E8"),
+                            DarkBg = Hex("0E0E10"), DarkCard = Hex("17171A"), DarkLine = Hex("2A2A2E") },
+        };
+
+        public static int PaletteIndex = 0;
         public static readonly ColorScheme[] Schemes =
         {
             new ColorScheme { Name = "深海蓝", LightAccent = Hex("4D6BFE"), DarkAccent = Hex("6B86FF") },
@@ -60,13 +87,28 @@ namespace FeiyuReader
 
         public static void ApplyTheme(bool dark) { ApplyTheme(dark, SchemeIndex); }
 
-        /// <summary>应用主题：基础色 + 当前配色方案的主色（悬停底色按主色淡化生成）。</summary>
-        public static void ApplyTheme(bool dark, int schemeIndex)
+        public static void ApplyTheme(bool dark, int schemeIndex) { ApplyTheme(dark, schemeIndex, PaletteIndex); }
+
+        public static void ApplyTheme(bool dark, int schemeIndex, int paletteIndex)
+        {
+            PaletteIndex = Math.Max(0, Math.Min(Palettes.Length - 1, paletteIndex));
+            ApplyThemeCore(dark, schemeIndex);
+        }
+
+        /// <summary>应用主题：背景方案 + 配色方案主色（悬停底色、图标底衬按主色混合生成）。</summary>
+        private static void ApplyThemeCore(bool dark, int schemeIndex)
         {
             IsDark = dark;
             SchemeIndex = Math.Max(0, Math.Min(Schemes.Length - 1, schemeIndex));
 
             var baseSet = dark ? DarkBase : LightBase;
+            var pal = Palettes[PaletteIndex];
+            // 背景方案覆盖底色
+            baseSet = new System.Collections.Generic.Dictionary<string, Color>(baseSet);
+            baseSet["BgBrush"] = dark ? pal.DarkBg : pal.LightBg;
+            baseSet["CardBrush"] = dark ? pal.DarkCard : pal.LightCard;
+            baseSet["LineBrush"] = dark ? pal.DarkLine : pal.LightLine;
+
             var scheme = Schemes[SchemeIndex];
             Color accent = dark ? scheme.DarkAccent : scheme.LightAccent;
 
@@ -102,3 +144,4 @@ namespace FeiyuReader
         }
     }
 }
+
