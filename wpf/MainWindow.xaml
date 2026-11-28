@@ -23,12 +23,22 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock Text="肥鱼阅读器" FontSize="22" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextBrush}"/>
-                <TextBlock x:Name="SubTitle" Text="WPF 重写版 · 本地文本 / 图片 / 联网搜索"
-                           FontSize="12" Margin="0,4,0,0"
-                           Foreground="{DynamicResource SubBrush}"/>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- 应用图标：与桌面图标一致 -->
+                <Border Width="46" Height="46" CornerRadius="11"
+                        Background="{DynamicResource LogoBackBrush}"
+                        VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/assets/logo.png"
+                           Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="肥鱼阅读器" FontSize="22" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock x:Name="SubTitle" Text="WPF 重写版 · 本地文本 / 图片 / 联网搜索"
+                               FontSize="12" Margin="0,4,0,0"
+                               Foreground="{DynamicResource SubBrush}"/>
+                </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -47,6 +57,9 @@
                 <Button x:Name="FindBtn" Content="查找" Style="{StaticResource FlatButton}"
                         Width="52" Margin="0,0,6,0" ToolTip="正文字符串查找（Ctrl+F）"
                         Click="OnFindClick"/>
+                <ComboBox x:Name="SchemeBox" Width="96" Height="32" Margin="0,0,6,0"
+                          VerticalContentAlignment="Center" ToolTip="配色方案"
+                          SelectionChanged="OnSchemeChanged"/>
                 <Button x:Name="ThemeBtn" Content="深色" Style="{StaticResource FlatButton}"
                         Width="58" Click="OnThemeClick"/>
             </StackPanel>
@@ -217,6 +230,8 @@
         </Grid>
     </Grid>
 </Window>
+
+
 
 
 

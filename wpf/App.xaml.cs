@@ -1,38 +1,31 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Windows;
 using System.Windows.Media;
 
 namespace FeiyuReader
 {
+    /// <summary>一套配色方案（浅色/深色各一个主色）。</summary>
+    public sealed class ColorScheme
+    {
+        public string Name { get; set; }
+        public Color LightAccent { get; set; }
+        public Color DarkAccent { get; set; }
+    }
+
     public partial class App : Application
     {
-        /// <summary>浅色 / 深色主题的整套配色（WPF 版用 Brush 动态替换，不需要重绘）。</summary>
-        public static readonly Dictionary<string, Color> Light = new Dictionary<string, Color>
+        public static readonly ColorScheme[] Schemes =
         {
-            { "BgBrush",     Color.FromRgb(0xF6, 0xF7, 0xF9) },
-            { "CardBrush",   Color.FromRgb(0xFF, 0xFF, 0xFF) },
-            { "TextBrush",   Color.FromRgb(0x1B, 0x1F, 0x27) },
-            { "SubBrush",    Color.FromRgb(0x6B, 0x72, 0x80) },
-            { "AccentBrush", Color.FromRgb(0x4D, 0x6B, 0xFE) },
-            { "LineBrush",   Color.FromRgb(0xE5, 0xE7, 0xEB) },
-            { "HoverBrush",  Color.FromRgb(0xEE, 0xF1, 0xF7) },
-            { "MatchBrush",  Color.FromRgb(0xFF, 0xF3, 0xB0) },
-            { "SelectBrush", Color.FromRgb(0xCF, 0xE0, 0xFF) },
+            new ColorScheme { Name = "深海蓝", LightAccent = Hex("4D6BFE"), DarkAccent = Hex("6B86FF") },
+            new ColorScheme { Name = "松石绿", LightAccent = Hex("1D9A87"), DarkAccent = Hex("35C3AC") },
+            new ColorScheme { Name = "琥珀橙", LightAccent = Hex("D97706"), DarkAccent = Hex("F0A03C") },
+            new ColorScheme { Name = "玫瑰红", LightAccent = Hex("C8335E"), DarkAccent = Hex("EE5C86") },
+            new ColorScheme { Name = "紫罗兰", LightAccent = Hex("6D4AFF"), DarkAccent = Hex("9377FF") },
+            new ColorScheme { Name = "石墨灰", LightAccent = Hex("4B5563"), DarkAccent = Hex("9AA3AF") },
         };
 
-        public static readonly Dictionary<string, Color> Dark = new Dictionary<string, Color>
-        {
-            { "BgBrush",     Color.FromRgb(0x16, 0x18, 0x1C) },
-            { "CardBrush",   Color.FromRgb(0x1D, 0x21, 0x29) },
-            { "TextBrush",   Color.FromRgb(0xE8, 0xEA, 0xED) },
-            { "SubBrush",    Color.FromRgb(0x9A, 0xA0, 0xAA) },
-            { "AccentBrush", Color.FromRgb(0x6B, 0x86, 0xFF) },
-            { "LineBrush",   Color.FromRgb(0x2E, 0x34, 0x40) },
-            { "HoverBrush",  Color.FromRgb(0x26, 0x2B, 0x35) },
-            { "MatchBrush",  Color.FromRgb(0x4A, 0x3F, 0x00) },
-            { "SelectBrush", Color.FromRgb(0x2A, 0x40, 0x66) },
-        };
+        public static int SchemeIndex = 0;
+        public static bool IsDark = false;
 
         static App()
         {
@@ -40,14 +33,72 @@ namespace FeiyuReader
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         }
 
-        public static void ApplyTheme(bool dark)
+        /// <summary>浅色/深色的基础配色（主色由配色方案覆盖）。</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, Color> LightBase =
+            new System.Collections.Generic.Dictionary<string, Color>
         {
-            var set = dark ? Dark : Light;
-            foreach (var kv in set)
-                Current.Resources[kv.Key] = new SolidColorBrush(kv.Value);
+            { "BgBrush",    Hex("F6F7F9") },
+            { "CardBrush",  Hex("FFFFFF") },
+            { "TextBrush",  Hex("1B1F27") },
+            { "SubBrush",   Hex("6B7280") },
+            { "LineBrush",  Hex("E5E7EB") },
+            { "MatchBrush", Hex("FFF3B0") },
+            { "SelectBrush",Hex("CFE0FF") },
+        };
+
+        private static readonly System.Collections.Generic.Dictionary<string, Color> DarkBase =
+            new System.Collections.Generic.Dictionary<string, Color>
+        {
+            { "BgBrush",    Hex("16181C") },
+            { "CardBrush",  Hex("1D2129") },
+            { "TextBrush",  Hex("E8EAED") },
+            { "SubBrush",   Hex("9AA0AA") },
+            { "LineBrush",  Hex("2E3440") },
+            { "MatchBrush", Hex("4A3F00") },
+            { "SelectBrush",Hex("2A4066") },
+        };
+
+        public static void ApplyTheme(bool dark) { ApplyTheme(dark, SchemeIndex); }
+
+        /// <summary>应用主题：基础色 + 当前配色方案的主色（悬停底色按主色淡化生成）。</summary>
+        public static void ApplyTheme(bool dark, int schemeIndex)
+        {
+            IsDark = dark;
+            SchemeIndex = Math.Max(0, Math.Min(Schemes.Length - 1, schemeIndex));
+
+            var baseSet = dark ? DarkBase : LightBase;
+            var scheme = Schemes[SchemeIndex];
+            Color accent = dark ? scheme.DarkAccent : scheme.LightAccent;
+
+            var res = Current.Resources;
+            foreach (var kv in baseSet) res[kv.Key] = new SolidColorBrush(kv.Value);
+
+            res["AccentBrush"] = new SolidColorBrush(accent);
+
+            // 悬停/选中底色：卡片色与主色混合，保证整窗观感统一
+            Color card = baseSet["CardBrush"];
+            res["HoverBrush"] = new SolidColorBrush(Blend(card, accent, dark ? 0.22 : 0.10));
+
+            // 顶部标题旁的图标底衬：主色淡化
+            res["LogoBackBrush"] = new SolidColorBrush(Blend(card, accent, dark ? 0.30 : 0.14));
+        }
+
+        private static Color Blend(Color a, Color b, double t)
+        {
+            if (t < 0) t = 0;
+            if (t > 1) t = 1;
+            return Color.FromRgb(
+                (byte)Math.Round(a.R + (b.R - a.R) * t),
+                (byte)Math.Round(a.G + (b.G - a.G) * t),
+                (byte)Math.Round(a.B + (b.B - a.B) * t));
+        }
+
+        private static Color Hex(string hex)
+        {
+            return Color.FromRgb(
+                Convert.ToByte(hex.Substring(0, 2), 16),
+                Convert.ToByte(hex.Substring(2, 2), 16),
+                Convert.ToByte(hex.Substring(4, 2), 16));
         }
     }
 }
-
-
-

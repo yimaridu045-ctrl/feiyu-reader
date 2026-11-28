@@ -71,6 +71,7 @@ namespace FeiyuReader
         private string _forcedEncoding = "auto";
         private bool _imageMode;
         private bool _dark;
+        private int _scheme = 0;
         private double _fontSize = 18;
         private string _fontFamily = "Microsoft YaHei UI";
         private ScrollViewer _textScroll;
@@ -120,6 +121,7 @@ namespace FeiyuReader
             Closing += OnClosing;
             FillFonts();
             FillEncodings();
+            FillSchemes();
         }
 
         /* ================= 启动 ================= */
@@ -127,8 +129,9 @@ namespace FeiyuReader
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             LoadConfig();
+            FillSchemes();   // 用配置里的配色回填下拉（否则显示默认项）
             Dispatcher.BeginInvoke(new Action(ClampToScreen), DispatcherPriority.Loaded);
-            try { App.ApplyTheme(_dark); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
+            try { App.ApplyTheme(_dark, _scheme); ThemeBtn.Content = _dark ? "浅色" : "深色"; } catch { }
             foreach (var h in HistoryStore.Load()) _history.Add(h);
 
             LineList.FontSize = _fontSize;
@@ -975,10 +978,27 @@ namespace FeiyuReader
             LineList.FontFamily = new FontFamily(_fontFamily);
         }
 
+        private void FillSchemes()
+        {
+            _suppressComboEvents = true;
+            SchemeBox.ItemsSource = App.Schemes;
+            SchemeBox.DisplayMemberPath = "Name";
+            SchemeBox.SelectedIndex = Math.Max(0, Math.Min(App.Schemes.Length - 1, _scheme));
+            _suppressComboEvents = false;
+        }
+
+        private void OnSchemeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressComboEvents || SchemeBox.SelectedIndex < 0) return;
+            _scheme = SchemeBox.SelectedIndex;
+            App.ApplyTheme(_dark, _scheme);
+            SaveConfig();
+        }
+
         private void OnThemeClick(object sender, RoutedEventArgs e)
         {
             _dark = !_dark;
-            App.ApplyTheme(_dark);
+            App.ApplyTheme(_dark, _scheme);
             ThemeBtn.Content = _dark ? "浅色" : "深色";
             SaveConfig();
         }
@@ -1097,6 +1117,9 @@ namespace FeiyuReader
                         case "theme":
                             _dark = val == "dark";
                             break;
+                        case "scheme":
+                            int sc; if (int.TryParse(val, out sc)) _scheme = Math.Max(0, Math.Min(App.Schemes.Length - 1, sc));
+                            break;
                         case "width":
                             double w; if (double.TryParse(val, out w) && w > 600) Width = w;
                             break;
@@ -1120,6 +1143,7 @@ namespace FeiyuReader
                     "fontSize=" + _fontSize,
                     "fontFamily=" + _fontFamily,
                     "theme=" + (_dark ? "dark" : "light"),
+                    "scheme=" + _scheme,
                     "width=" + (int)ActualWidth,
                     "height=" + (int)ActualHeight
                 }));
@@ -1177,6 +1201,8 @@ namespace FeiyuReader
         }
     }
 }
+
+
 
 
 

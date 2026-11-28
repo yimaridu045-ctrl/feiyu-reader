@@ -9,7 +9,7 @@
     <AssemblyName>FeiyuReader</AssemblyName>
     <RootNamespace>FeiyuReader</RootNamespace>
     <ApplicationIcon>assets\icon.ico</ApplicationIcon>
-    <Version>3.0.0</Version>
+    <Version>3.2.0</Version>
     <Authors>yimaridu045-ctrl</Authors>
     <Company>yimaridu045-ctrl</Company>
     <Product>肥鱼阅读器</Product>
@@ -23,6 +23,13 @@
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="assets\icon.ico" />
+    <Resource Include="assets\logo.png" />
+  </ItemGroup>
+
 </Project>
+
+
 
 
