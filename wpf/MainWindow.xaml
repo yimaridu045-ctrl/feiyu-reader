@@ -55,13 +55,19 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="SearchBox" Grid.Column="0" Height="32" VerticalContentAlignment="Center"
+            <Grid Grid.Column="0">
+
+            <TextBox x:Name="SearchBox" Height="32" VerticalContentAlignment="Center"
                      Padding="10,0" FontSize="13"
                      Background="{DynamicResource CardBrush}"
                      Foreground="{DynamicResource TextBrush}"
                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                     KeyDown="OnSearchKeyDown"
+                     KeyDown="OnSearchKeyDown" TextChanged="OnSearchTextChanged"
                      ToolTip="输入关键词后回车联网搜索（Esc 清空）"/>
+            <TextBlock x:Name="SearchHint" Text="输入关键词后回车联网搜索（Esc 清空）"
+                       Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsHitTestVisible="False"
+                       Foreground="{DynamicResource SubBrush}"/>
+            </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
                 <Button x:Name="SearchBtn" Content="搜索" Style="{StaticResource FlatButton}"
                         Width="62" Margin="0,0,6,0" Click="OnSearchClick"/>
@@ -133,4 +139,6 @@
         </Grid>
     </Grid>
 </Window>
+
+
 

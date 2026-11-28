@@ -304,6 +304,11 @@ namespace FeiyuReader
             else if (e.Key == Key.Escape) { SearchBox.Text = ""; e.Handled = true; }
         }
 
+        private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+        {
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private async Task DoSearch()
         {
             string q = (SearchBox.Text ?? "").Trim();
@@ -655,4 +660,5 @@ namespace FeiyuReader
         }
     }
 }
+
 
