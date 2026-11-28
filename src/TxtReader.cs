@@ -344,6 +344,7 @@ namespace TxtReader
         private readonly FlatButton _tocBtn = new FlatButton();
         private readonly FlatButton _minusBtn = new FlatButton();
         private readonly FlatButton _plusBtn = new FlatButton();
+        private readonly FlatButton _fontBtn = new FlatButton();
         private readonly FlatButton _themeBtn = new FlatButton();
         private readonly ComboBox _encBox = new ComboBox();
 
@@ -395,6 +396,8 @@ namespace TxtReader
         private long _fileSize;
         private string _encodingUsed = "";
         private int _fontSize = 18;
+        private string _fontFamily = "Microsoft YaHei UI";
+        private FontStyle _fontStyle = FontStyle.Regular;
         private bool _dark;
         private bool _syncing;
         private int _lastFirstChar;
@@ -563,6 +566,11 @@ namespace TxtReader
                 ToggleToc();
             };
 
+            _fontBtn.Text = "字体";
+            _fontBtn.Size = new Size(56, 34);
+            _fontBtn.Margin = new Padding(0, 0, 8, 0);
+            _fontBtn.Click += (s, e) => ChooseFont();
+
             _minusBtn.Text = "A-";
             _minusBtn.Size = new Size(44, 34);
             _minusBtn.Click += (s, e) => SetFontSize(_fontSize - 1);
@@ -625,6 +633,7 @@ namespace TxtReader
             _actions.Controls.Add(_openBtn);
             _actions.Controls.Add(_themeBtn);
             _actions.Controls.Add(_tocBtn);
+            _actions.Controls.Add(_fontBtn);
             _actions.Controls.Add(_minusBtn);
             _actions.Controls.Add(_plusBtn);
             _actions.Controls.Add(_encBox);
@@ -772,7 +781,8 @@ namespace TxtReader
 
         private Font BodyFont()
         {
-            return new Font("Microsoft YaHei UI", _fontSize, FontStyle.Regular, GraphicsUnit.Pixel);
+            try { return new Font(_fontFamily, _fontSize, _fontStyle, GraphicsUnit.Pixel); }
+            catch { return new Font("Microsoft YaHei UI", _fontSize, _fontStyle, GraphicsUnit.Pixel); }
         }
 
         private void BuildSearchBar()
@@ -969,7 +979,7 @@ namespace TxtReader
             _title.ForeColor = _theme.Text;
             _subtitle.ForeColor = _theme.Muted;
 
-            foreach (var b in new[] { _openBtn, _tocBtn, _minusBtn, _plusBtn, _themeBtn })
+            foreach (var b in new[] { _openBtn, _tocBtn, _fontBtn, _minusBtn, _plusBtn, _themeBtn })
             {
                 b.Theme = _theme;
                 b.BackColor = _theme.Card;
@@ -1283,6 +1293,7 @@ namespace TxtReader
         private void UpdateModeUi()
         {
             _tocBtn.Visible = !_imageMode;
+            _fontBtn.Visible = !_imageMode;
             _minusBtn.Visible = !_imageMode;
             _plusBtn.Visible = !_imageMode;
             _encBox.Visible = !_imageMode;
@@ -1388,6 +1399,44 @@ namespace TxtReader
             _body.ColumnStyles[0].Width = _tocCard.Visible ? 288f : 0f;
         }
 
+        /// <summary>选择正文字体（字体族 + 字号 + 粗体/斜体），选择后立即生效并保存。</summary>
+        private void ChooseFont()
+        {
+            using (var dlg = new FontDialog())
+            {
+                dlg.Font = BodyFont();
+                dlg.ShowEffects = true;      // 允许粗体/斜体/下划线
+                dlg.ShowColor = false;       // 颜色由主题控制，不开放
+                dlg.AllowVerticalFonts = false;
+                dlg.AllowScriptChange = true;
+                dlg.FontMustExist = true;
+                try { dlg.Font = new Font(_fontFamily, _fontSize * 72f / 96f, _fontStyle); } catch { }
+
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                Font picked = dlg.Font;
+                _fontFamily = picked.FontFamily.Name;
+                // FontDialog 给的是磅值，内部统一用像素
+                int px = (int)Math.Round(picked.SizeInPoints * 96f / 72f);
+                _fontSize = Math.Max(12, Math.Min(48, px));
+                _fontStyle = picked.Style & (FontStyle.Bold | FontStyle.Italic | FontStyle.Underline);
+
+                _text.Font = BodyFont();
+                _toc.Font = new Font(_fontFamily, Math.Max(8.5f, _fontSize * 0.55f), FontStyle.Regular, GraphicsUnit.Pixel);
+                _info.Text = "字体：" + _fontFamily + " " + _fontSize + "px" + (StyleText(_fontStyle));
+                SaveConfig();
+            }
+        }
+
+        private static string StyleText(FontStyle style)
+        {
+            string s = "";
+            if ((style & FontStyle.Bold) != 0) s += " 粗体";
+            if ((style & FontStyle.Italic) != 0) s += " 斜体";
+            if ((style & FontStyle.Underline) != 0) s += " 下划线";
+            return s;
+        }
+
         private void SetFontSize(int px)
         {
             _fontSize = Math.Max(12, Math.Min(48, px));
@@ -1422,6 +1471,7 @@ namespace TxtReader
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Control && e.KeyCode == Keys.F) { FocusSearch(); e.Handled = true; return; }
+            if (e.Control && e.KeyCode == Keys.T) { ChooseFont(); e.Handled = true; return; }
             if (e.KeyCode == Keys.Escape && (_listMode == ListMode.Search || _listMode == ListMode.History))
             { RestoreListMode(); e.Handled = true; return; }
             if (_imageMode && HandleImageKeys(e)) { e.Handled = true; return; }
@@ -1510,6 +1560,14 @@ namespace TxtReader
                     string key = line.Substring(0, eq);
                     string val = line.Substring(eq + 1);
                     if (key == "fontSize") int.TryParse(val, out _fontSize);
+                    else if (key == "fontFamily" && !string.IsNullOrWhiteSpace(val)) _fontFamily = val.Trim();
+                    else if (key == "fontStyle")
+                    {
+                        _fontStyle = FontStyle.Regular;
+                        if (val.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0) _fontStyle |= FontStyle.Bold;
+                        if (val.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0) _fontStyle |= FontStyle.Italic;
+                        if (val.IndexOf("Underline", StringComparison.OrdinalIgnoreCase) >= 0) _fontStyle |= FontStyle.Underline;
+                    }
                     else if (key == "proxy") _proxy = val;
                     else if (key == "serperKey") _serperKey = val;
                     else if (key == "smoothScroll") _text.SmoothEnabled = val.Trim() != "0";
@@ -1532,6 +1590,8 @@ namespace TxtReader
                 var lines = new List<string>
                 {
                     "fontSize=" + _fontSize,
+                    "fontFamily=" + _fontFamily,
+                    "fontStyle=" + _fontStyle.ToString(),
                     "proxy=" + (_proxy ?? ""),
                     "serperKey=" + (_serperKey ?? ""),
                     "smoothScroll=" + (_text.SmoothEnabled ? "1" : "0"),

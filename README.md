@@ -1,4 +1,4 @@
-﻿# 肥鱼阅读器（Feiyu Reader）
+# 肥鱼阅读器（Feiyu Reader）
 
 > **作者 / 维护者：yimaridu045-ctrl** · GitHub：<https://github.com/yimaridu045-ctrl>
 > **完整使用说明书：[docs/使用说明.md](docs/使用说明.md)**（安装、界面、格式、快捷键、搜索、配置、FAQ 全在里面）
@@ -7,7 +7,7 @@
 
 界面按 DeepSeek Harness 的视觉风格实现（浅色/深色双主题、卡片式布局、蓝色主按钮）。
 
-> 单文件 exe，约 250 KB，不依赖 .NET 以外的任何运行时（Windows 10/11 自带 .NET Framework 4.8）。
+> 单文件 exe，约 246 KB，不依赖 .NET 以外的任何运行时（Windows 10/11 自带 .NET Framework 4.8）。
 
 ![主界面](docs/screenshots/main.png)
 
@@ -19,6 +19,7 @@
 - **网页**：html / htm / xhtml（去掉脚本样式，只留正文）
 - **图片**：png / jpg / bmp / gif / webp / tif / ico / wmf / emf（webp 走 WIC 解码）
 - **编码识别**：UTF-8（含 BOM）、GBK、Big5、UTF-16 LE/BE，也可手动指定
+- **字体自定义**：顶栏「字体」按钮或 `Ctrl+T` 打开字体对话框，可选字体族、字号、粗体/斜体，自动保存
 - **章节目录**：识别「第X章」「Chapter N」「序章」「楔子」「番外」等，点目录跳转
 - **阅读进度**：关闭后下次打开同一文件自动回到上次位置
 
@@ -58,7 +59,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 配置文件：`%APPDATA%\肥鱼阅读器\config.ini`
 
 ```ini
-fontSize=18                     ; 正文字号
+fontSize=18                     ; 正文字号（12~48）
+fontFamily=Microsoft YaHei UI    ; 正文字体族
+fontStyle=Regular               ; Regular / Bold / Italic / Underline 组合
 theme=light                     ; light / dark
 width=1080                      ; 窗口尺寸
 height=780
@@ -75,6 +78,7 @@ smoothScroll=0                  ; 1 = 启用像素平滑滚动（有已知边界
 |---|---|
 | `←` `→` / `PageUp` `PageDown` / 空格 | 翻屏（图片模式下为上一张/下一张） |
 | `+` `-` | 字号（图片模式下为缩放） |
+| `Ctrl+T` | 打开字体对话框（字体 / 字号 / 粗体斜体） |
 | `0` / `1` | 图片：适应窗口 / 实际大小 |
 | `T` | 切换浅色/深色 |
 | `C` | 开关左侧面板 |
@@ -95,5 +99,6 @@ smoothScroll=0                  ; 1 = 启用像素平滑滚动（有已知边界
 [MIT](LICENSE) © 2026 yimaridu045-ctrl
 
 图标为 AI 生成的原创角色形象（`assets/icon.ico`），不涉及第三方版权。
+
 
 
