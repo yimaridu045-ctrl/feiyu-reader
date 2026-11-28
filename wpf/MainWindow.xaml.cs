@@ -32,6 +32,8 @@ namespace FeiyuReader
         private readonly List<HistoryEntry> _history = new List<HistoryEntry>();
         private readonly List<int> _chapterLines = new List<int>();
         private List<LineItem> _lines = new List<LineItem>();
+        private enum ListMode { Toc, Images, Search, History }
+        private ListMode _listMode = ListMode.History;
         private SearchResult _search;
         private string[] _imageFiles = new string[0];
         private int _imageIndex = -1;
@@ -174,12 +176,7 @@ namespace FeiyuReader
 
                 LineList.ItemsSource = _lines;
                 TocList.ItemsSource = null;
-                TocList.Items.Clear();
-                foreach (var idx in _chapterLines) TocList.Items.Add(_lines[idx].Text.Trim());
-                TocHead.Text = _chapterLines.Count > 0
-                    ? "目录 · " + _chapterLines.Count + " 章"
-                    : "目录 · 未识别到章节";
-                if (_chapterLines.Count == 0) TocList.Items.Add("（未识别到章节标题）");
+                ShowTocPanel();
 
                 LineList.Visibility = Visibility.Visible;
                 ImageView.Visibility = Visibility.Collapsed;
@@ -259,10 +256,7 @@ namespace FeiyuReader
                 FitImage();
                 Title = Path.GetFileName(path) + " - 肥鱼阅读器";
 
-                TocList.Items.Clear();
-                foreach (var f in _imageFiles) TocList.Items.Add(Path.GetFileName(f));
-                TocHead.Text = "同目录图片 · " + _imageFiles.Length + " 张";
-                TocList.SelectedIndex = _imageIndex;
+                ShowImagesPanel();
 
                 SetStatus(Path.GetFileName(path) + "　图片　" + bmp.PixelWidth + "×" + bmp.PixelHeight +
                           "　" + (_imageIndex + 1) + "/" + _imageFiles.Length + "　" +
@@ -280,22 +274,77 @@ namespace FeiyuReader
 
         /* ================= 目录 / 历史 ================= */
 
-        private void ShowHistory()
+        /* ================= 左侧面板四种模式 ================= */
+
+        private void ApplyPanelMode()
         {
+            bool transient = _listMode == ListMode.Search || _listMode == ListMode.History;
+            RecentBtn.Visibility = transient ? Visibility.Collapsed : Visibility.Visible;
+            BackBtn.Visibility = transient ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ShowTocPanel()
+        {
+            _listMode = ListMode.Toc;
+            TocList.Items.Clear();
+            foreach (var idx in _chapterLines)
+                if (idx >= 0 && idx < _lines.Count) TocList.Items.Add(_lines[idx].Text.Trim());
+            TocHead.Text = _chapterLines.Count > 0 ? "目录 · " + _chapterLines.Count + " 章" : "目录 · 未识别到章节";
+            if (_chapterLines.Count == 0) TocList.Items.Add("（未识别到章节标题）");
+            ApplyPanelMode();
+        }
+
+        private void ShowImagesPanel()
+        {
+            _listMode = ListMode.Images;
+            TocList.Items.Clear();
+            foreach (var f in _imageFiles) TocList.Items.Add(Path.GetFileName(f));
+            TocHead.Text = "同目录图片 · " + _imageFiles.Length + " 张";
+            TocList.SelectedIndex = _imageIndex;
+            ApplyPanelMode();
+        }
+
+        private void OnRecentClick(object sender, RoutedEventArgs e) { ShowHistory(); }
+
+        private void OnBackClick(object sender, RoutedEventArgs e) { RestoreListMode(); }
+
+        /// <summary>从搜索结果/最近阅读回到目录或图片列表。</summary>
+        private void RestoreListMode()
+        {
+            _search = null;
+            if (_imageMode) ShowImagesPanel();
+            else if (_lines.Count > 0) ShowTocPanel();
+            else ShowHistory();
+        }
+
+        private void OnRecentClick2(object sender, RoutedEventArgs e) { }        private void ShowHistory()
+        {
+            _listMode = ListMode.History;
+            _search = null;
             TocList.Items.Clear();
             foreach (var h in _history)
                 TocList.Items.Add(h.DisplayName + "　·　" + h.OpenedAt.ToString("MM-dd HH:mm"));
             TocHead.Text = "最近阅读 · " + _history.Count + " 个";
-            SetStatus("最近阅读：" + _history.Count + " 个文件，双击继续");
+            SetStatus("最近阅读：" + _history.Count + " 个文件，双击/单击继续");
+            ApplyPanelMode();
         }
 
         private void OnTocSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (_search != null) return;
             int idx = TocList.SelectedIndex;
             if (idx < 0) return;
 
-            if (_imageMode && idx < _imageFiles.Length)
+            // 搜索结果：单击不动作，双击用浏览器打开
+            if (_listMode == ListMode.Search) return;
+
+            // 最近阅读：单击即打开
+            if (_listMode == ListMode.History)
+            {
+                if (idx < _history.Count) Open(_history[idx].Path);
+                return;
+            }
+
+            if (_listMode == ListMode.Images && idx < _imageFiles.Length)
             {
                 if (!string.Equals(_imageFiles[idx], _path, StringComparison.OrdinalIgnoreCase))
                     Open(_imageFiles[idx]);
@@ -323,8 +372,9 @@ namespace FeiyuReader
         private void OnTocDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.ClickCount < 2) return;
+            if (_listMode != ListMode.Search || _search == null) return;
             int idx = TocList.SelectedIndex;
-            if (_search != null && idx >= 0 && idx < _search.Hits.Count)
+            if (idx >= 0 && idx < _search.Hits.Count)
                 Process.Start(new ProcessStartInfo(_search.Hits[idx].Url) { UseShellExecute = true })?.Dispose();
         }
 
@@ -472,7 +522,9 @@ namespace FeiyuReader
                 TocList.Items.Clear();
                 foreach (var h in res.Hits) TocList.Items.Add(h.ToString());
                 if (res.Hits.Count == 0) TocList.Items.Add("（没有结果，可点「浏览器」）");
+                _listMode = ListMode.Search;
                 TocHead.Text = "结果 " + res.Hits.Count + " 条" + (string.IsNullOrEmpty(res.Provider) ? "" : " · " + res.Provider);
+                ApplyPanelMode();
                 SetStatus(string.IsNullOrEmpty(res.Error) ? ("找到 " + res.Hits.Count + " 条") : res.Error);
             }
             catch (Exception ex)
@@ -800,5 +852,7 @@ namespace FeiyuReader
         }
     }
 }
+
+
 
 

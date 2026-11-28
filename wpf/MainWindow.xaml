@@ -87,9 +87,23 @@
                     CornerRadius="12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     Margin="0,0,14,14" Padding="10">
                 <DockPanel>
-                    <TextBlock x:Name="TocHead" DockPanel.Dock="Top" Text="目录"
-                               FontSize="13" FontWeight="SemiBold" Margin="6,4,0,8"
-                               Foreground="{DynamicResource TextBrush}"/>
+                    <!-- 面板标题行：左边标题，右边「最近阅读 / ← 返回目录」 -->
+                    <Grid DockPanel.Dock="Top" Margin="6,4,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TocHead" Grid.Column="0" Text="目录" VerticalAlignment="Center"
+                                   FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="RecentBtn" Content="最近阅读" Style="{StaticResource FlatButton}"
+                                    Height="24" Padding="8,0" FontSize="12" Click="OnRecentClick"/>
+                            <Button x:Name="BackBtn" Content="← 返回目录" Style="{StaticResource FlatButton}"
+                                    Height="24" Padding="8,0" FontSize="12" Margin="4,0,0,0"
+                                    Visibility="Collapsed" Click="OnBackClick"/>
+                        </StackPanel>
+                    </Grid>
                     <ListBox x:Name="TocList" BorderThickness="0" Background="Transparent"
                              ItemContainerStyle="{StaticResource TocItem}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -178,5 +192,6 @@
         </Grid>
     </Grid>
 </Window>
+
 
 
