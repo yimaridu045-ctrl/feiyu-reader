@@ -234,12 +234,8 @@ namespace FeiyuReader
         {
             try
             {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path);
-                bmp.EndInit();
-                bmp.Freeze();
+                // 用 BitmapDecoder（WIC）加载：png/jpg 之外还能解 webp、tiff 多页等
+                BitmapSource bmp = LoadImageSource(path);
 
                 _path = path;
                 _imageMode = true;
@@ -272,8 +268,94 @@ namespace FeiyuReader
             }
         }
 
+        /// <summary>
+        /// 加载图片：走 WIC（BitmapDecoder），可解码 webp / 多页 tiff 等；
+        /// 失败时给出明确提示而不是崩掉。
+        /// </summary>
+        private static BitmapSource LoadImageSource(string path)
+        {
+            try
+            {
+                var decoder = BitmapDecoder.Create(new Uri(path, UriKind.Absolute),
+                    BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                if (decoder.Frames.Count == 0)
+                    throw new NotSupportedException("图片没有可用的帧");
+                return decoder.Frames[0];
+            }
+            catch (Exception ex)
+            {
+                throw new NotSupportedException(
+                    "这张图片解不开（webp 需要系统装有 WebP 图像扩展；也可能是文件损坏）：" + ex.Message);
+            }
+        }
         /* ================= 目录 / 历史 ================= */
 
+        /* ================= 正文查找 ================= */
+
+        private FindDialog _findDialog;
+        private int _lastFindLine = -1;
+
+        private void OnFindClick(object sender, RoutedEventArgs e) { OpenFind(); }
+
+        private void OpenFind()
+        {
+            if (_findDialog == null)
+            {
+                _findDialog = new FindDialog { Owner = this };
+                _findDialog.Finder = FindInText;
+            }
+            if (!_findDialog.IsVisible) _findDialog.Show();
+            _findDialog.Activate();
+            _findDialog.FocusQuery();
+        }
+
+        /// <summary>在正文中查找，命中后滚动到该行并选中命中文字。</summary>
+        private bool FindInText(string query, bool forward)
+        {
+            if (_lines.Count == 0 || string.IsNullOrEmpty(query)) return false;
+
+            int idx = _lastFindLine < 0 ? (forward ? -1 : 0) : _lastFindLine;
+            for (int n = 0; n < _lines.Count; n++)
+            {
+                if (forward) { idx = (idx + 1) % _lines.Count; }
+                else { idx = idx - 1; if (idx < 0) idx = _lines.Count - 1; }
+
+                var item = _lines[idx];
+                if (item == null || string.IsNullOrEmpty(item.Text)) continue;
+                int at = item.Text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+                if (at < 0) continue;
+
+                _lastFindLine = idx;
+                SelectInLine(item, at, query.Length);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>滚动到该行，并在其 TextBox 里选中命中的字符。</summary>
+        private void SelectInLine(LineItem item, int start, int length)
+        {
+            _suppressScrollTrack = true;
+            try { LineList.ScrollIntoView(item); }
+            finally { _suppressScrollTrack = false; }
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    LineList.UpdateLayout();
+                    // 容器是 ListBoxItem（不是 ContentPresenter），这里按 DependencyObject 取再向下找 TextBox
+                    var container = LineList.ItemContainerGenerator.ContainerFromItem(item) as DependencyObject;
+                    if (container == null) return;
+                    var tb = FindChild<TextBox>(container);
+                    if (tb == null) return;
+                    tb.Focus();
+                    int len = Math.Min(length, Math.Max(0, tb.Text.Length - start));
+                    tb.Select(Math.Min(start, tb.Text.Length), Math.Max(0, len));
+                }
+                catch { }
+            }), DispatcherPriority.Loaded);
+        }
         /* ================= 左侧面板四种模式 ================= */
 
         private void ApplyPanelMode()
@@ -673,7 +755,13 @@ namespace FeiyuReader
             if (e.KeyboardDevice.Modifiers == ModifierKeys.Control)
             {
                 if (e.Key == Key.O) { OnOpenClick(null, null); e.Handled = true; return; }
-                if (e.Key == Key.F) { SearchBox.Focus(); e.Handled = true; return; }
+                if (e.Key == Key.F)
+                {
+                    if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) SearchBox.Focus();
+                    else OpenFind();
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key == Key.Add || e.Key == Key.OemPlus) { SetFont(_fontSize + 1); e.Handled = true; return; }
                 if (e.Key == Key.Subtract || e.Key == Key.OemMinus) { SetFont(_fontSize - 1); e.Handled = true; return; }
             }
@@ -852,6 +940,10 @@ namespace FeiyuReader
         }
     }
 }
+
+
+
+
 
 
 

@@ -207,3 +207,31 @@ WPF 的 `FlowDocument` 不做虚拟化，全部测量排版 → 主线程直接�
 **实测**：目录(40章) → 点「最近阅读」→ 历史 4 条 → 点「← 返回目录」→ 回到目录(40章)；
 搜索出结果后同样出现「← 返回目录」，点击恢复目录。
 截图：`t2-history.png`（历史）、`t4-search.png`（搜索）、`t5-searchback.png`（返回后）。
+
+## 十三、webp / 免运行时 / 正文查找（2026-11-29 04:00）
+
+### 1. webp 支持
+`BitmapImage` 不支持 webp，改用 **`BitmapDecoder.Create`（WIC）** 加载：
+```csharp
+var decoder = BitmapDecoder.Create(new Uri(path), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+return decoder.Frames[0];
+```
+顺带覆盖多页 tiff。实测：900×600 webp 正常显示（`截图-webp.png`）。
+
+### 2. 免运行时（self-contained）版本
+```
+dotnet publish -c Release -r win-x64 --self-contained true `
+  /p:PublishSingleFile=true /p:EnableCompressionInSingleFile=true `
+  /p:IncludeNativeLibrariesForSelfExtract=true
+```
+产物 **68.7 MB** 单文件，压缩包 63.4 MB；从临时目录直接运行验证通过（响应 4ms）。
+另保留框架依赖版（0.55 MB，需 .NET 8 Desktop Runtime）。
+
+### 3. 正文查找 / 高亮
+- 顶栏新增「查找」按钮，`Ctrl+F` 打开查找框（`FindDialog`），`Shift+Ctrl+F` 仍聚焦联网搜索框；
+- 输入关键词回车/点上下去：滚动到命中行，并在该行 `TextBox` 里**选中命中文字**（即高亮）；
+- 逐行查找、循环回绕；命中计数与"没有找到"提示在查找框内显示。
+- 踩坑：`ItemContainerGenerator.ContainerFromItem` 返回的是 **`ListBoxItem`**（不是 `ContentPresenter`），
+  之前强转成 `ContentPresenter` 拿到 null，导致"能滚动但选不中"。
+
+实测截图：`find-test2.png`（「拖影」被选中）。

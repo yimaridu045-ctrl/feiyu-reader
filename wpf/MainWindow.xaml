@@ -44,6 +44,9 @@
                 <ComboBox x:Name="EncBox" Width="96" Height="32" Margin="0,0,6,0"
                           VerticalContentAlignment="Center" ToolTip="编码"
                           SelectionChanged="OnEncodingChanged"/>
+                <Button x:Name="FindBtn" Content="查找" Style="{StaticResource FlatButton}"
+                        Width="52" Margin="0,0,6,0" ToolTip="正文字符串查找（Ctrl+F）"
+                        Click="OnFindClick"/>
                 <Button x:Name="ThemeBtn" Content="深色" Style="{StaticResource FlatButton}"
                         Width="58" Click="OnThemeClick"/>
             </StackPanel>
@@ -192,6 +195,7 @@
         </Grid>
     </Grid>
 </Window>
+
 
 
 
